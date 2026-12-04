@@ -99,9 +99,10 @@
  * - `true` matches `value` against the shape as a template, asking whether the shape can serve what it requests
  *
  * > [!CAUTION]
- * > A template may draw on the full query language, including aggregate transforms and nested expansion. Hold an
- * > untrusted caller to what the service will serve: `plain` refuses the aggregate transforms, `depth` caps the
- * > nesting, and `limit` caps the page.
+ * > A template may draw on the full query language, including aggregate transforms, nested resources and whole
+ * > collections. Template validation is closed by default, and admits each of them only up to the bound an option
+ * > grants. An untrusted caller should be granted no more than the service is prepared to serve. It should never be
+ * > granted a bound of `Infinity`, which lifts the cap altogether and leaves the cost of a request to the client.
  *
  * @module index
  *
@@ -112,7 +113,7 @@
 import { isString, type Lazy, map, memo, opt, type Optional } from "@grafctory/core";
 import { type Some, some } from "@grafctory/core/arrays";
 import { createRelay, type Relay } from "@grafctory/core/relay";
-import { type Trace } from "@grafctory/core/trace";
+import type { Trace } from "@grafctory/core/trace";
 import { equals, immutable, seal } from "@grafctory/core/values";
 import type { Template } from "@grafctory/qest/model";
 import type { Dictionary, Reference } from "@grafctory/qest/state";
@@ -150,7 +151,7 @@ const schemas = memo((strict: boolean) => {
 	 */
 	const formats = new Map<Optional<string>, {
 
-		readonly format: string,
+		readonly format: string
 		readonly strict?: boolean
 
 	}>([
@@ -301,28 +302,6 @@ const schemas = memo((strict: boolean) => {
 	}
 
 });
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-/**
- * The terms a value was validated against.
- *
- * Carries the shape and the options the verdict was reached under, so that a later validation is settled by the seal
- * exactly where it asks for no more than the first one already granted.
- */
-type Sealed = {
-
-	readonly model: boolean | Template
-	readonly shape: ResourceShape
-
-	readonly entry?: Reference
-
-	readonly plain?: boolean
-	readonly depth?: number
-	readonly limit?: number
-
-}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -499,7 +478,7 @@ export function validate<S extends Lazy<ResourceShape>>(value: unknown, opts: {
 	/**
 	 * The resource as it stands, typed as the shape describes it; relayed where it passes.
 	 */
-	readonly value: State<S>,
+	readonly value: State<S>
 
 	/**
 	 * The violations the resource states, keyed by the member at fault; relayed where it doesn't pass.
@@ -555,7 +534,7 @@ export function validate<S extends Lazy<ResourceShape>, M extends Template>(valu
 	/**
 	 * The resource as it stands, typed as the template asked for it; relayed where it passes.
 	 */
-	readonly value: Match<S, M>,
+	readonly value: Match<S, M>
 
 	/**
 	 * The violations the retrieval brought back, keyed by the member at fault; relayed where it doesn't pass.
@@ -573,14 +552,22 @@ export function validate<S extends Lazy<ResourceShape>, M extends Template>(valu
  * left alone and a slot the template omits is simply not asked for.
  *
  * > [!CAUTION]
- * > A template may draw on the full query language, including aggregate transforms and nested expansion. Hold an
- * > untrusted caller to what the service will serve: `plain` refuses the aggregate transforms, `depth` caps the
- * > nesting, and `limit` caps the page.
+ * > A template may draw on the full query language, including aggregate transforms, nested resources and whole
+ * > collections. The scope is closed by default. A template stating no bounds may ask only for the values a resource
+ * > holds singly, and for each link only as the identifier naming its target. Each option opens one part of the query
+ * > language up to the bound it states. A bound of `Infinity` lifts the cap altogether. It belongs only to a caller
+ * > the service trusts with whatever it may ask for, as it leaves the cost of a request entirely to the client.
  *
  * > [!TIP]
  * > A member reaching a standalone resource may be asked for as the identifier naming it or as a template standing for
- * > the resource behind it; an embedded one, having no identifier of its own, only as a template. Stating `depth` as
- * > `0` thus leaves a link retrievable while refusing the resource behind it.
+ * > the resource behind it; an embedded one, having no identifier of its own, only as a template. A `depth` of `0` thus
+ * > admits a link as the identifier naming its target, but not the resource behind it. It refuses an embedded resource
+ * > altogether, as only a nested template may ask for one, and a depth of `0` admits no nested template.
+ *
+ * > [!TIP]
+ * > The `depth` counts the resources a template descends into, whether linked or embedded. A nested template descends
+ * > into one, and each step of the path a column or a constraint follows descends into one more. A collection may thus
+ * > be paged, ordered and filtered at depth `0`, as long as its constraints test the values it holds as they stand.
  *
  * > [!TIP]
  * > Revalidating a value costs nothing where the second call asks for no more than the first, as
@@ -592,12 +579,14 @@ export function validate<S extends Lazy<ResourceShape>, M extends Template>(valu
  * @param opts Validation options
  * @param opts.shape The shape the template is matched against, possibly deferred to break definition cycles
  * @param opts.model Must be `true` to validate `value` as a template rather than as a resource
- * @param opts.plain Whether to refuse the transforms combining several values into one, leaving a template that
- *     retrieves rather than computes
- * @param opts.depth The nesting a template may ask for, counting each resource it descends into; `0` refuses every
- *     nested template while still admitting the identifier naming the resource
- * @param opts.limit The largest page a template may ask for; a collection asking for none is held to it, and one
- *     asking for more is refused. `0`, like omitting it, leaves the page to the caller
+ * @param opts.stats Whether to admit the transforms combining several values into one, such as `count` or `sum`;
+ *     omitted, it refuses them, while a transform applied to each value on its own is always admitted
+ * @param opts.depth The nesting a template may descend to, counting each resource it enters through a nested template
+ *     or a path step, linked or embedded alike. A depth of `0`, like an omitted one, admits a link only as the
+ *     identifier naming its target, while `Infinity` admits any nesting and any path length
+ * @param opts.limit The largest page a template may ask for; a collection asking for none is held to it, and one asking
+ *     for more, or for the whole set, is refused. `0`, like omitting it, refuses every collection, while `Infinity`
+ *     admits any page and leaves the paging of each collection to the caller, who may then ask for the whole set
  *
  * @returns A {@link Relay} carrying the template where it passes and a trace of the violations where it doesn't
  *
@@ -608,7 +597,7 @@ export function validate<T extends Template>(value: unknown, opts: {
 	readonly shape: Lazy<ResourceShape>
 	readonly model: true
 
-	readonly plain?: boolean
+	readonly stats?: boolean
 	readonly depth?: number
 	readonly limit?: number
 
@@ -617,7 +606,7 @@ export function validate<T extends Template>(value: unknown, opts: {
 	/**
 	 * The template, held to what the service guarantees; relayed where it passes.
 	 */
-	readonly value: T,
+	readonly value: T
 
 	/**
 	 * The violations the template states, keyed by the slot at fault; relayed where it doesn't pass.
@@ -636,9 +625,9 @@ export function validate(value: unknown, {
 
 	entry,
 
-	plain,
+	stats = false,
 	depth,
-	limit
+	limit = 0
 
 }: {
 
@@ -647,13 +636,13 @@ export function validate(value: unknown, {
 
 	readonly entry?: Reference
 
-	readonly plain?: boolean
+	readonly stats?: boolean
 	readonly depth?: number
 	readonly limit?: number
 
 }): Relay<{
 
-	readonly value: unknown,
+	readonly value: unknown
 	readonly trace: Optional<Trace>
 
 }> {
@@ -670,21 +659,23 @@ export function validate(value: unknown, {
 
 		} else if ( model === true ) {
 
+			const nesting = depth ?? 0; // resource validation reads an omitted depth as unbounded instead
+
 			return verify(
 				sealed => sealed.model === true
-					&& (!plain || sealed.plain === true)
-					&& (depth === undefined || sealed.depth !== undefined && sealed.depth <= depth)
-					&& (!limit || !!sealed.limit && sealed.limit <= limit), // a limit of 0 leaves the page unbounded
+					&& (stats || !sealed.stats)
+					&& (sealed.depth ?? Infinity) <= nesting
+					&& (sealed.limit ?? Infinity) <= limit,
 
-				() => validateTemplate([value], shape, { plain, depth, limit }),
+				() => validateTemplate([value], shape, { stats, depth: nesting, limit }),
 
 				{
 
 					model: true,
 					shape,
 
-					plain,
-					depth,
+					stats,
+					depth: nesting,
 					limit
 
 				},
@@ -753,7 +744,7 @@ export function validate(value: unknown, {
 		content: () => unknown = () => value
 	): Relay<{
 
-		readonly value: unknown,
+		readonly value: unknown
 		readonly trace: Optional<Trace>
 
 	}> {
@@ -776,5 +767,27 @@ export function validate(value: unknown, {
 	function unkeyed(trace: Trace): Trace {
 		return trace.flatMap(entry => isString(entry) ? [entry] : Object.values(entry).flat());
 	}
+
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * The terms a value was validated against.
+ *
+ * Carries the shape and the options the verdict was reached under, so that a later validation is settled by the seal
+ * exactly where it asks for no more than the first one already granted.
+ */
+type Sealed = {
+
+	readonly model: boolean | Template
+	readonly shape: ResourceShape
+
+	readonly entry?: Reference
+
+	readonly stats?: boolean
+	readonly depth?: number
+	readonly limit?: number
 
 }

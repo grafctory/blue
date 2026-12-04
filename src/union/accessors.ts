@@ -25,7 +25,7 @@
  */
 
 import { isObject, type Lazy, opt, type Optional } from "@grafctory/core";
-import { type Trace } from "@grafctory/core/trace";
+import type { Trace } from "@grafctory/core/trace";
 import { isAtomic } from "@grafctory/qest/model";
 import { getShapeTarget } from "../reference/index.js";
 import type { Member, ResourceShape } from "../resource/index.js";
@@ -183,6 +183,9 @@ export function getOptionBranch<B extends Shape>(option: unknown, branches: read
  * members the resource declares but not to their presence: leaving one out routes the template all the same. A map of
  * tag ranges fits the localised branches alone.
  *
+ * Routing ignores the bounds a template validation sets on nesting, collections and aggregate transforms. A placeholder
+ * that routes to a branch may still exceed them, and the validation the routing is part of reports it there.
+ *
  * A template may span several resource branches. Each branch admitting at least one of the members asked for is
  * picked, and answers the members it admits. A member several branches declare may take a different shape in each,
  * and what is asked for it need fit only one of them. The template is rejected only if some member it asks for fits no
@@ -228,8 +231,7 @@ export function getModelBranches<B extends Shape>(model: unknown, branches: read
 
 	});
 
-	// a member several resources declare may take a different shape in each, so its placeholder is held to fit one of
-	// them rather than all
+	// a member several resources declare may take a different shape in each, and its placeholder need fit only one
 
 	const answered = !template || members.every(([name, asked]) => matched.some(branch =>
 		opt(getShapeTarget(branch), target => answers(target, name, asked), false)
@@ -247,7 +249,13 @@ export function getModelBranches<B extends Shape>(model: unknown, branches: read
  */
 function answers(target: ResourceShape, name: string, asked: unknown): boolean {
 
-	return validateTemplate([{ [name]: asked }], target) === undefined;
+	// branches are matched by form, leaving the scope a template is held to with the validation it is part of
+
+	return validateTemplate([{ [name]: asked }], target, {
+		stats: true,
+		depth: Infinity,
+		limit: Infinity
+	}) === undefined;
 
 }
 

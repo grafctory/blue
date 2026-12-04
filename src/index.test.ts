@@ -844,6 +844,20 @@ describe("validate", () => {
 
 		});
 
+		it("expands captive members at any nesting where no depth is stated", async () => {
+
+			// the closed scope holds templates alone, so a resource keeps the unbounded expansion of its captives
+
+			const Part = resource({ id: id(), name: required(string()) });
+			const Assembly = resource({ parts: multiple(reference(Part), { captive: true }) });
+
+			const stated = { parts: [{ id: "base:/parts/1", name: "Bolt" }] };
+
+			expect(value(validate(stated, { shape: Assembly }))).toEqual(stated);
+			expect(trace(validate(stated, { shape: Assembly, depth: 0 }))).toBeDefined();
+
+		});
+
 		it("hands back a resource that cannot be written through", async () => {
 
 			// ;(cast) the relay hands back an unknown, which this test writes through on purpose
@@ -978,7 +992,7 @@ describe("validate", () => {
 			const Inner = resource({ label: optional(string()) });
 			const nested = resource({ child: optional(reference(Inner)) });
 
-			expect(trace(validate({ child: { "bad-key": "x" } }, { shape: nested, model: true }))).toBeDefined();
+			expect(trace(validate({ child: { "bad-key": "x" } }, { shape: nested, model: true, depth: 1 }))).toBeDefined();
 			expect(trace(validate({ child: new Date() }, { shape: nested }))).toBeDefined();
 
 		});
@@ -1158,63 +1172,6 @@ describe("validate", () => {
 
 	});
 
-	describe("the page a retrieval template is held to", () => {
-
-		it("holds every collection a template asks for to the page served", async () => {
-
-			const Inner = resource({ id: id(), tags: multiple(string()) });
-			const shape = resource({ items: multiple(reference(Inner)) });
-
-			expect(value(validate({ items: { tags: {} } }, { shape, model: true, limit: 10 })))
-				.toEqual({ items: { tags: { "#": 10 }, "#": 10 } });
-
-		});
-
-		it("holds a collection stated as a branch map to the page served", async () => {
-
-			const A = resource({ id: id(), name: required(string()) });
-			const B = resource({ id: id(), tags: multiple(string()) });
-			const shape = resource({ items: multiple(union(A, B)) });
-
-			expect(value(validate({ items: { "1": { tags: {} } } }, { shape, model: true, limit: 10 })))
-				.toEqual({ items: { "1": { tags: { "#": 10 } }, "#": 10 } });
-
-		});
-
-		it("holds a collection asked for as a table to the page served", async () => {
-
-			const shape = resource({ items: multiple(reference(Product)) });
-
-			expect(value(validate({ items: { "n=name": {} } }, { shape, model: true, limit: 10 })))
-				.toEqual({ items: { "n=name": {}, "#": 10 } });
-
-		});
-
-		it("leaves a single value alone, which nothing pages", async () => {
-
-			expect(value(validate({ name: {}, vendor: { name: {} } }, { shape: Product, model: true, limit: 10 })))
-				.toEqual({ name: {}, vendor: { name: {} } });
-
-		});
-
-		it("leaves a localised value alone, which nothing pages", async () => {
-
-			const shape = resource({ label: optional(dictionary({ uniqueLang: true })) });
-
-			expect(value(validate({ label: { en: {} } }, { shape, model: true, limit: 10 })))
-				.toEqual({ label: { en: {} } });
-
-		});
-
-		it("leaves the template alone where the page is left to the caller", async () => {
-
-			expect(value(validate({ tags: {} }, { shape: Product, model: true, limit: 0 })))
-				.toEqual({ tags: {} });
-
-		});
-
-	});
-
 	describe("a retrieval template", () => {
 
 		it("hands back the template the shape can serve", async () => {
@@ -1242,47 +1199,6 @@ describe("validate", () => {
 			const shape = resource({ size: optional(integer({ minInclusive: 10 })) });
 
 			expect(value(validate({ size: {} }, { shape, model: true }))).toEqual({ size: {} });
-
-		});
-
-		it("refuses the transforms combining values where asked to", async () => {
-
-			const shape = resource({ items: multiple(reference(Product)) });
-			const template = { items: { "n=count:name": {} } };
-
-			expect(value(validate(template, { shape, model: true }))).toBeDefined();
-			expect(trace(validate(template, { shape, model: true, plain: true }))).toBeDefined();
-
-		});
-
-		it("caps the nesting a template may ask for", async () => {
-
-			expect(value(validate({ vendor: {} }, { shape: Product, model: true, depth: 0 })))
-				.toEqual({ vendor: {} });
-
-			expect(trace(validate({ vendor: { name: {} } }, { shape: Product, model: true, depth: 0 })))
-				.toBeDefined();
-
-		});
-
-		it("refuses a page larger than the one served", async () => {
-
-			expect(trace(validate({ tags: { "#": 100 } }, { shape: Product, model: true, limit: 10 })))
-				.toBeDefined();
-
-		});
-
-		it("holds a collection asking for no page to the one served", async () => {
-
-			expect(value(validate({ tags: {} }, { shape: Product, model: true, limit: 10 })))
-				.toEqual({ tags: { "#": 10 } });
-
-		});
-
-		it("leaves a page the template asked for alone", async () => {
-
-			expect(value(validate({ tags: { "#": 5 } }, { shape: Product, model: true, limit: 10 })))
-				.toEqual({ tags: { "#": 5 } });
 
 		});
 
@@ -1337,11 +1253,38 @@ describe("validate", () => {
 
 		});
 
-		it("validates again where the terms tightened", async () => {
+		it("validates again where the stats admitted tightened", async () => {
+
+			const shape = resource({ items: multiple(reference(Product)) });
+			const template = { items: { "n=count:name": {} } };
+
+			const validated = value(validate(template, { shape, model: true, depth: 1, limit: 10, stats: true }));
+
+			expect(trace(validate(validated, { shape, model: true, depth: 1, limit: 10 }))).toBeDefined();
+
+		});
+
+		it("settles a second validation where the stats admitted loosened", async () => {
 
 			const validated = value(validate({ name: {} }, { shape: Product, model: true }));
 
-			expect(value(validate(validated, { shape: Product, model: true, plain: true }))).not.toBe(validated);
+			expect(value(validate(validated, { shape: Product, model: true, stats: true }))).toBe(validated);
+
+		});
+
+		it("settles a second validation where the bounds left out are stated as 0", async () => {
+
+			const validated = value(validate({ name: {} }, { shape: Product, model: true }));
+
+			expect(value(validate(validated, { shape: Product, model: true, depth: 0, limit: 0 }))).toBe(validated);
+
+		});
+
+		it("settles a second validation where the bounds were lifted", async () => {
+
+			const validated = value(validate({ vendor: { name: {} } }, { shape: Product, model: true, depth: 1 }));
+
+			expect(value(validate(validated, { shape: Product, model: true, depth: Infinity }))).toBe(validated);
 
 		});
 
@@ -1349,10 +1292,152 @@ describe("validate", () => {
 
 			// a nested template stands for the resource behind a link, which the link itself never admits
 
-			const validated = value(validate({ vendor: { name: {} } }, { shape: Product, model: true }));
+			const validated = value(validate({ vendor: { name: {} } }, { shape: Product, model: true, depth: 1 }));
 
 			expect(validated).toEqual({ vendor: { name: {} } });
 			expect(trace(validate(validated, { shape: Product }))).toBeDefined();
+
+		});
+
+	});
+
+	describe("the scope a retrieval template is held to", () => {
+
+		const Catalog = resource({ items: multiple(reference(Product)) });
+
+		it("admits bare retrieval where no bounds are stated", async () => {
+
+			expect(value(validate({ name: {}, vendor: {} }, { shape: Product, model: true })))
+				.toEqual({ name: {}, vendor: {} });
+
+		});
+
+		it("refuses a nested template where no depth is stated", async () => {
+
+			expect(trace(validate({ vendor: { name: {} } }, { shape: Product, model: true }))).toBeDefined();
+
+		});
+
+		it("refuses a collection where no limit is stated", async () => {
+
+			expect(trace(validate({ tags: {} }, { shape: Product, model: true }))).toBeDefined();
+
+		});
+
+		it("admits the transforms combining values only where stats are admitted", async () => {
+
+			const template = { items: { "n=count:name": {} } };
+
+			expect(trace(validate(template, { shape: Catalog, model: true, depth: 1, limit: 10 }))).toBeDefined();
+			expect(value(validate(template, { shape: Catalog, model: true, depth: 1, limit: 10, stats: true })))
+				.toBeDefined();
+
+		});
+
+		it("reads bounds stated as 0 as the bounds left out", async () => {
+
+			expect(value(validate({ vendor: {} }, { shape: Product, model: true, depth: 0 }))).toEqual({ vendor: {} });
+			expect(trace(validate({ vendor: { name: {} } }, { shape: Product, model: true, depth: 0 }))).toBeDefined();
+			expect(trace(validate({ tags: {} }, { shape: Product, model: true, limit: 0 }))).toBeDefined();
+
+		});
+
+		it("caps the nesting a template may ask for at the depth stated", async () => {
+
+			const template = { items: { vendor: { name: {} } } };
+
+			expect(trace(validate(template, { shape: Catalog, model: true, depth: 1, limit: 10 }))).toBeDefined();
+			expect(value(validate(template, { shape: Catalog, model: true, depth: 2, limit: 10 }))).toBeDefined();
+
+		});
+
+		it("admits any nesting, page and transform where the scope is lifted", async () => {
+
+			const scope = { depth: Infinity, limit: Infinity, stats: true };
+
+			expect(trace(validate({ items: { vendor: { name: {} }, tags: { "#": 0 } } }, { shape: Catalog, model: true, ...scope })))
+				.toBeUndefined();
+
+			expect(trace(validate({ items: { "n=count:name": {} } }, { shape: Catalog, model: true, ...scope })))
+				.toBeUndefined();
+
+		});
+
+	});
+
+	describe("the page a retrieval template is held to", () => {
+
+		it("holds a collection asking for no page to the one served", async () => {
+
+			expect(value(validate({ tags: {} }, { shape: Product, model: true, limit: 10 })))
+				.toEqual({ tags: { "#": 10 } });
+
+		});
+
+		it("leaves a page the template asked for alone", async () => {
+
+			expect(value(validate({ tags: { "#": 5 } }, { shape: Product, model: true, limit: 10 })))
+				.toEqual({ tags: { "#": 5 } });
+
+		});
+
+		it("refuses a page larger than the one served", async () => {
+
+			expect(trace(validate({ tags: { "#": 100 } }, { shape: Product, model: true, limit: 10 })))
+				.toBeDefined();
+
+		});
+
+		it("holds every collection a template asks for to the page served", async () => {
+
+			const Inner = resource({ id: id(), tags: multiple(string()) });
+			const shape = resource({ items: multiple(reference(Inner)) });
+
+			expect(value(validate({ items: { tags: {} } }, { shape, model: true, depth: 1, limit: 10 })))
+				.toEqual({ items: { tags: { "#": 10 }, "#": 10 } });
+
+		});
+
+		it("holds a collection stated as a branch map to the page served", async () => {
+
+			const A = resource({ id: id(), name: required(string()) });
+			const B = resource({ id: id(), tags: multiple(string()) });
+			const shape = resource({ items: multiple(union(A, B)) });
+
+			expect(value(validate({ items: { "1": { tags: {} } } }, { shape, model: true, depth: 1, limit: 10 })))
+				.toEqual({ items: { "1": { tags: { "#": 10 } }, "#": 10 } });
+
+		});
+
+		it("holds a collection asked for as a table to the page served", async () => {
+
+			const shape = resource({ items: multiple(reference(Product)) });
+
+			expect(value(validate({ items: { "n=name": {} } }, { shape, model: true, depth: 1, limit: 10 })))
+				.toEqual({ items: { "n=name": {}, "#": 10 } });
+
+		});
+
+		it("leaves a single value alone, which nothing pages", async () => {
+
+			expect(value(validate({ name: {}, vendor: { name: {} } }, { shape: Product, model: true, depth: 1, limit: 10 })))
+				.toEqual({ name: {}, vendor: { name: {} } });
+
+		});
+
+		it("leaves a localised value alone, which nothing pages", async () => {
+
+			const shape = resource({ label: optional(dictionary({ uniqueLang: true })) });
+
+			expect(value(validate({ label: { en: {} } }, { shape, model: true, limit: 10 })))
+				.toEqual({ label: { en: {} } });
+
+		});
+
+		it("leaves the template alone where the page served is unbounded", async () => {
+
+			expect(value(validate({ tags: {} }, { shape: Product, model: true, limit: Infinity })))
+				.toEqual({ tags: {} });
 
 		});
 
@@ -1379,6 +1464,13 @@ describe("enforce", () => {
 
 		expect(enforce({ tags: {} }, Product)).toEqual({ tags: {} });
 		expect(enforce({ tags: {} }, Product, { limit: 0 })).toEqual({ tags: {} });
+
+	});
+
+	it("leaves the template alone where the page served is unbounded", async () => {
+
+		expect(enforce({ tags: {}, vendors: { tags: {} } }, Product, { limit: Infinity }))
+			.toEqual({ tags: {}, vendors: { tags: {} } });
 
 	});
 

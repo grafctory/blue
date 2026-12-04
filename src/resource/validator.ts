@@ -162,9 +162,9 @@ export function validateResource(values: readonly unknown[], shape: ResourceShap
 			branch.kind === "reference" || branch.kind === "resource"
 		);
 
-		// a localised value is a value set in its own right, holding its strings per tag at the arity its own shape
-		// states: a member carries it whole, never in an array and never beside the other values, and the bounds
-		// stated for the member count the other values alone
+		// a localised value is a value set in its own right, holding its strings per tag at the arity
+		// its own shape states: a member carries it whole, never in an array and never beside the
+		// other values, and the bounds stated for the member count the other values alone
 
 		const present = value === undefined || isArray(value, [])
 		|| nesting && isVacuous(value)
@@ -224,7 +224,7 @@ export function validateResource(values: readonly unknown[], shape: ResourceShap
 
 		return !isObject(value) ? validateShape([value], range, { scope })
 			: depth === undefined || depth > 0
-				? validateResource([value], eager(range.target), { scope, depth: step(depth) })
+				? validateResource([value], eager(range.target), { scope, depth: fold(depth, depth => depth-1) })
 				: ["exceeded the maximum nesting depth"];
 
 	}
@@ -280,15 +280,27 @@ export function validateResource(values: readonly unknown[], shape: ResourceShap
  * A column holds one value per row, so it supplies no collection to narrow and refuses a constraint of its own; a
  * collection reached below it, through a nested template, carries its constraints as any other collection does.
  *
+ * **What a template may reach**
+ *
+ * The scope is closed by default. A template stating no bounds may ask only for the values a resource holds singly, and
+ * for each link only as the identifier naming its target. Each option opens one part of the query language up to the
+ * bound it states, and a bound of `Infinity` lifts that part of the scope altogether.
+ *
+ * The depth counts the resources a template descends into, whether linked or embedded. A nested template descends into
+ * one, and each step of the path a column or a constraint follows descends into one more. At depth `0` a template may
+ * still page, order and filter a collection, as long as its constraints test the values the collection holds.
+ *
  * @param values The templates to validate
  * @param shape The shape the templates are matched against
  * @param opts Validation options
- * @param opts.plain Whether to refuse the transforms combining several values into one, leaving a template that
- *     retrieves rather than computes
- * @param opts.depth The nesting a template may ask for, counting each resource it descends into; `0` refuses every
- *     nested template while still admitting the identifier naming the resource
- * @param opts.limit The largest page a template may ask for; a collection asking for none is held to it, and one
- *     asking for more is refused. `0`, like omitting it, leaves the page to the caller
+ * @param opts.stats Whether to admit the transforms combining several values into one, such as `count` or `sum`;
+ *     omitted, it refuses them, while a transform applied to each value on its own is always admitted
+ * @param opts.depth The nesting a template may descend to, counting each resource it enters through a nested template
+ *     or a path step, linked or embedded alike. A depth of `0`, like an omitted one, admits a link only as the
+ *     identifier naming its target, while `Infinity` admits any nesting and any path length
+ * @param opts.limit The largest page a template may ask for. A larger page is refused, and so is a page of `0`, which
+ *     asks for the whole set. A limit of `0`, like an omitted one, refuses every collection, while `Infinity` admits
+ *     any page. A collection asking for no page passes, as paging it by default is left to the caller of this check
  *
  * @returns A trace of the violations found, or `undefined` where every template asks for what the shape can give
  *
@@ -297,13 +309,13 @@ export function validateResource(values: readonly unknown[], shape: ResourceShap
  */
 export function validateTemplate(values: readonly unknown[], shape: ResourceShape, {
 
-	plain,
-	depth,
-	limit
+	stats = false,
+	depth = 0,
+	limit = 0
 
 }: {
 
-	readonly plain?: boolean
+	readonly stats?: boolean
 	readonly depth?: number
 	readonly limit?: number
 
@@ -315,17 +327,18 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 	/**
 	 * Validates a template against the shape of the resources it asks for.
 	 */
-	function template(value: unknown, shape: ResourceShape, depth: Optional<number>): Optional<Trace> {
+	function template(value: unknown, shape: ResourceShape, depth: number): Optional<Trace> {
 
 		return !isObject(value) ? ["expected <template> value"]
-			: exhausted(depth) ? ["exceeded maximum nesting depth"]
+			: depth < 0 ? ["exceeded maximum nesting depth"]
 				: all(...Object.entries(value).map(([name, asked]) => () => fold(
 
 					!isIdentifier(name) ? ["expected property identifier"]
 						: !Object.hasOwn(shape.members, name) ? ["unknown property path"]
 							: shape.members[name].kind === "property"
 								? slot(asked, shape.members[name], depth)
-								: isAtomic(asked) ? undefined : ["expected <Atomic> placeholder"], // the id/type members
+								: isAtomic(asked) ? undefined
+									: ["expected <Atomic> placeholder"], // the id/type members
 
 					trace => [{ [name]: trace }]
 
@@ -344,7 +357,7 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 	 * The two partitions are faulted independently, so a slot refusing a constraint is still held to what it asks
 	 * for and one pass reports both.
 	 */
-	function slot(value: unknown, member: Property, depth: Optional<number>): Optional<Trace> {
+	function slot(value: unknown, member: Property, depth: number): Optional<Trace> {
 
 		if ( !isObject(value) ) { return ["expected <placeholder> value"]; }
 
@@ -362,7 +375,8 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 				contents => model(contents, member.range, depth)
 			)
 
-			: collection(value);
+			: limit === 0 ? ["disabled collections"]
+				: collection(value);
 
 
 		/**
@@ -421,9 +435,7 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 	/**
 	 * Validates a placeholder standing for the value a branch admits.
 	 */
-	function placeholder(value: unknown, branch: Shape, depth: Optional<number>): Optional<Trace> {
-
-		const next = step(depth);
+	function placeholder(value: unknown, branch: Shape, depth: number): Optional<Trace> {
 
 		switch ( branch.kind ) {
 
@@ -431,13 +443,13 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 
 				return isAtomic(value)
 					? validateShape([value], branch, { scope: "model" })
-					: template(value, eager(branch.target), next);
+					: template(value, eager(branch.target), depth-1);
 
 			case "resource": // an embedded resource states no identifier to come back as
 
 				return isAtomic(value)
 					? ["expected <template> placeholder"]
-					: template(value, branch, next);
+					: template(value, branch, depth-1);
 
 			default:
 
@@ -454,7 +466,7 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 	 * among other branches, it takes the tags under a branch map. If no branch reaches a resource, it also takes them
 	 * directly on the slot, as the map then cannot be mistaken for a template naming members by its tag ranges.
 	 */
-	function model(value: unknown, range: Range, depth: Optional<number>): Optional<Trace> {
+	function model(value: unknown, range: Range, depth: number): Optional<Trace> {
 
 		const branches = getShapeBranches(range.shape);
 		const [branch] = branches;
@@ -466,8 +478,8 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 
 		return branches.length > 1
 
-			// the atomic placeholder asks for the value as it stands, so it reaches every alternative coming back
-			// as one and needs no branch of its own
+			// the atomic placeholder asks for the value as it stands, so it reaches
+			// every alternative coming back as one and needs no branch of its own
 
 			? isAtomic(value)
 				? branches.some(alternative => alternative.kind !== "resource") ? undefined
@@ -489,7 +501,7 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 	function indexed(
 		value: unknown,
 		branches: readonly Shape[],
-		depth: Optional<number>
+		depth: number
 	): Optional<Trace> {
 
 		if ( !isObject(value, (_, key) => isBranch(key)) ) { return ["expected union variant map"]; }
@@ -619,7 +631,10 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 	/**
 	 * Validates that every ordering ranks a grouped collection by something the grouping leaves standing.
 	 */
-	function grouped(keys: Optional<ReadonlySet<string>>, constraints: readonly (readonly [string, unknown])[]): Optional<Trace> {
+	function grouped(
+		keys: Optional<ReadonlySet<string>>,
+		constraints: readonly (readonly [string, unknown])[]
+	): Optional<Trace> {
 
 		const selectors = constraints.map(([selector]): [string, Probe] => [selector, decodeProbe(selector)]);
 
@@ -641,9 +656,7 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 	/**
 	 * Validates what a collection asks for one of its values as: a template, or a table of bound paths.
 	 */
-	function item(value: Record<string, unknown>, member: Property, depth: Optional<number>): Optional<Trace> {
-
-		if ( exhausted(depth) ) { return ["exceeded maximum nesting depth"]; }
+	function item(value: Record<string, unknown>, member: Property, depth: number): Optional<Trace> {
 
 		const branches = getShapeBranches(member.range.shape);
 		const [branch] = branches;
@@ -657,19 +670,17 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 			switch ( branch.kind ) {
 
 				case "reference":
-				case "resource": {
+				case "resource":
 
-					const next = step(depth);
 					const target = branch.kind === "reference" ? eager(branch.target) : branch;
 
-					// a template descends into the resource, while a column resolves against the item as it stands,
-					// so an empty path leaves a link a link, asked for as the identifier naming its target
+					// a template descends into the resource, while a column resolves against the item as it stands:
+					// an empty path leaves a link a link, asked for as the identifier naming its target, and each step
+					// a column takes descends into a resource, counted against the depth like a nested template
 
 					return isAtomic(value) ? placeholder(value, branch, depth)
-						: Object.keys(value).every(isIdentifier) ? template(value, target, next)
-							: projection(value, branch, next);
-
-				}
+						: Object.keys(value).every(isIdentifier) ? template(value, target, depth-1)
+							: projection(value, branch, depth);
 
 				default:
 
@@ -684,14 +695,16 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 	/**
 	 * Validates a table of paths bound to the columns a collection is asked for.
 	 *
+	 * @param value The table to validate, each key binding a column to the path it reads
 	 * @param shape The item the columns resolve their paths against, a link left unresolved so that a path taking
 	 *     no step reaches it as the identifier naming its target
+	 * @param depth The resources a column path may still descend into, each step of the path spending one of them
 	 *
 	 * @remarks A column holds one value per row, so it supplies no collection to narrow: a constraint stated on the
 	 *     placeholder a column asks for is refused, while a collection reached below it, through a nested template,
 	 *     carries its own constraints as any other collection does.
 	 */
-	function projection(value: unknown, shape: Shape, depth: Optional<number>): Optional<Trace> {
+	function projection(value: unknown, shape: Shape, depth: number): Optional<Trace> {
 
 		const probes = new Map<string, Probe>((isObject(value) ? Object.keys(value) : [])
 			.filter(isBinding)
@@ -706,10 +719,9 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 		);
 
 		return !isObject(value) ? ["expected <projection> value"]
-			: exhausted(depth) ? ["exceeded maximum nesting depth"]
-				: all(...Object.entries(value).map(([binding, asked]) => () =>
-					fold(column(binding, asked), trace => [{ [binding]: trace }])
-				))(undefined);
+			: all(...Object.entries(value).map(([binding, asked]) => () =>
+				fold(column(binding, asked), trace => [{ [binding]: trace }])
+			))(undefined);
 
 
 		function column(binding: string, asked: unknown): Optional<Trace> {
@@ -720,11 +732,11 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 
 				return ["expected projection binding"];
 
-			} else if ( depth !== undefined && probe.path.length > depth ) {
+			} else if ( probe.path.length > depth ) {
 
 				return ["exceeded maximum path length"];
 
-			} else if ( plain && aggregate(probe) ) {
+			} else if ( !stats && aggregate(probe) ) {
 
 				return ["disabled aggregate transforms"];
 
@@ -736,13 +748,10 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 
 				const range = effective(shape, probe);
 
-			// a column holds one value per row, so it neither asks for a collection nor narrows one; a collection
-			// reached below it, through a nested template, carries its own constraints as any other does
-
 				return isString(range) ? [range] // the path the shape cannot resolve
 					: isArray(asked) ? ["unexpected array in projection value"]
 						: unconstrained(asked, "unexpected constraint in a projection column",
-							contents => model(contents, range, depth)
+							contents => model(contents, range, depth-probe.path.length)
 						);
 
 			}
@@ -754,25 +763,28 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 	/**
 	 * Validates the constraints filtering, ordering and paging a collection.
 	 *
+	 * A selector tests the values the collection holds, and each step of its path descends into a resource. A
+	 * collection may thus be paged, ordered and filtered on its own values at any depth, including `0`.
+	 *
+	 * @param constraints The constraint entries of the collection, each keyed by its selector
+	 * @param member The member reaching the collection, whose range the selector paths resolve against
+	 * @param depth The resources a selector path may still descend into
 	 * @param keys The grouping keys of the collection, or `undefined` if it is not grouped; each holds one value per
 	 *     group, so ordering and focus admit it even where the member it reaches is multi-valued
+	 *
+	 * @returns A trace of the constraints at fault, or `undefined` where every constraint is admitted
 	 */
 	function filters(
 		constraints: readonly (readonly [string, unknown])[],
 		member: Property,
-		depth: Optional<number>,
+		depth: number,
 		keys: Optional<ReadonlySet<string>>
 	): Optional<Trace> {
 
-		// a selector resolves through the values the collection holds, one step below the collection itself
-
-		const next = step(depth);
-
 		return constraints.length === 0 ? undefined // a collection stated without constraints
-			: exhausted(next) ? ["exceeded maximum nesting depth"]
-				: all(...constraints.map(([selector, asked]) => () =>
-					fold(operator(selector, asked), trace => [{ [selector]: trace }])
-				))(undefined);
+			: all(...constraints.map(([selector, asked]) => () =>
+				fold(operator(selector, asked), trace => [{ [selector]: trace }])
+			))(undefined);
 
 
 		function operator(selector: string, asked: unknown): Optional<Trace> {
@@ -781,11 +793,11 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 
 			const probe = decodeProbe(selector);
 
-			if ( next !== undefined && probe.path.length > next ) {
+			if ( probe.path.length > depth ) {
 
 				return ["exceeded maximum path length"];
 
-			} else if ( plain && aggregate(probe) ) {
+			} else if ( !stats && aggregate(probe) ) {
 
 				return ["disabled aggregate transforms"];
 
@@ -901,8 +913,8 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 
 		} else if ( branch.kind === "dictionary" ) {
 
-			// a tag map, or a plain string standing for the strings the map carries, stated singly or as a set;
-			// the two forms are never mixed within one set
+			// a tag map, or a plain string standing for the strings the map carries,
+			// stated singly or as a set; the two forms are never mixed within one set
 
 			return isArray(value, isString) ? undefined
 				: !isArray(value) ? checkOption(value, branch)
@@ -961,14 +973,14 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 	/**
 	 * Validates the size a page is asked for at.
 	 *
-	 * A page of `0` asks for the whole set, so it is held to the limit like any other size; a limit of `0` caps
-	 * nothing, leaving the page to the caller as it does for the default paging the same option drives.
+	 * A page of `0` asks for the whole set, so a bounded limit refuses it like any page larger than itself, while an
+	 * unbounded limit admits every page a client may ask for, the whole set included.
 	 */
 	function page(value: unknown): Optional<Trace> {
 
 		return !isNumber(value) ? ["expected number value"]
 			: !Number.isInteger(value) || value < 0 ? ["expected non-negative integer"]
-				: limit !== undefined && limit > 0 && (value === 0 || value > limit)
+				: limit < Infinity && (value === 0 || value > limit)
 					? [`exceeded maximum result set limit <${limit}>`]
 					: undefined;
 
@@ -1105,7 +1117,7 @@ export function validateResult(values: readonly unknown[], {
 	}
 
 	/**
-	 * Validates the values a member came back with, other than a localised map, against the branches they may belong to.
+	 * Validates the values a member came back with against the branches they may belong to, a localised map excepted.
 	 */
 	function valued(
 		present: unknown,
@@ -1397,24 +1409,6 @@ function marked(value: unknown): Optional<Trace> {
 	return isArray(value) ? ["{kind} expected a single value"]
 		: !isReference(value) ? ["{kind} expected an absolute IRI"]
 			: undefined;
-
-}
-
-/**
- * Spends one step of the nesting a template or a captive member may be expanded to.
- */
-function step(depth: Optional<number>): Optional<number> {
-
-	return depth === undefined ? undefined : depth-1;
-
-}
-
-/**
- * Reports whether the nesting budget is spent.
- */
-function exhausted(depth: Optional<number>): boolean {
-
-	return depth !== undefined && depth < 0;
 
 }
 

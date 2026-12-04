@@ -411,9 +411,6 @@ import { validate } from "@grafctory/blue";
 
 
 validate(data, { model: true, shape: Product });
-validate(data, { model: true, shape: Product, plain: true });
-validate(data, { model: true, shape: Product, depth: 0 });
-validate(data, { model: true, shape: Product, limit: 100 });
 ```
 
 A template describes what to retrieve rather than what is held, so what it is held to is asking for something the shape
@@ -464,18 +461,32 @@ over a localised member filters the negotiated content under ordinary textual se
 require a single-valued key, so they accept a coalesced localised key only where it resolves single-valued. A key that
 groups a projection counts as single-valued, since it holds one value per group even over a multi-valued member.
 
-Three options bound the query language a template may draw on:
+Template validation is closed by default. A template stating no bounds may ask only for the values a resource holds
+singly, and for each link only as the identifier naming its target. Three options open the rest of the query language:
 
-- **`plain`**: rejects the aggregate transforms combining several values into one (`count`, `sum`, `min`, `max`, `avg`)
-- **`depth`**: caps nested template expansion and property path length
-- **`limit`**: caps the `#` pagination constraint, and is injected as a default where a collection states none; `0`,
-	like omitting it, leaves the page to the client
+- **`depth`**: admits nested resources, linked or embedded, up to the nesting stated
+- **`limit`**: admits collections and caps their pages at the size stated, which also serves as the default page
+- **`stats`**: admits the transforms combining several values into one (`count`, `sum`, `min`, `max`, `avg`)
+
+```ts
+validate(data, { model: true, shape: Product, depth: 2, limit: 100 });
+validate(data, { model: true, shape: Product, stats: true, limit: 100 });
+validate(data, { model: true, shape: Product, depth: Infinity, limit: Infinity, stats: true });
+```
+
+The depth counts the resources a template descends into, whether linked or embedded. A nested template descends into
+one. Each step of the path a column or a constraint follows descends into one more. At depth `0` a template may still
+page, sort and filter a collection, as long as its constraints test the values the collection itself holds:
+
+```ts
+validate({ vendor: {}, tags: { "#": 10, "^": "asc" } }, { model: true, shape: Product, limit: 100 }); // depth 0
+validate({ vendor: { name: {} } }, { model: true, shape: Product, depth: 1 });                          // depth 1
+```
 
 > [!CAUTION]
 >
-> By default, templates support the full query language, including aggregate transforms and nested expansion.
-> When exposing endpoints to untrusted clients, restrict query complexity as required by setting `plain`
-> to `true`, `depth` to `0` or a positive value, and/or `limit` to a maximum result set size.
+> A bound of `Infinity` lifts the cap altogether, leaving a client free to ask for whole collections at any nesting.
+> Grant it only to trusted callers. Hold every other caller to the bounds the service is prepared to serve at all times.
 
 # SHACL Foundations
 

@@ -456,6 +456,17 @@ describe("getModelBranches", () => {
 
 		});
 
+		// branches are told apart by form, so the scope a template is held to is left to the validation it is part of
+
+		it("fits a branch through a target asked for collections, links and transforms", async () => {
+
+			const link = reference(resource({ items: multiple(reference(Vendor)) }));
+
+			expect(getModelBranches({ items: { name: {} } }, [number(), link])).toEqual([link]);
+			expect(getModelBranches({ items: { "n=count:name": {}, "#": 0 } }, [number(), link])).toEqual([link]);
+
+		});
+
 	});
 
 	describe("an object over a localised and a nested-resource branch", () => {

@@ -52,7 +52,8 @@ import { effective, type Range, type Shape } from "./value/index.js";
  * @param value The validated template to enforce
  * @param shape The shape the template was validated against
  * @param opts Enforcement options, each applied on its own
- * @param opts.limit The page every unpaged collection is held to; omitted, or `0`, leaves paging to the client
+ * @param opts.limit The page every unpaged collection is held to; omitted, `0` or `Infinity`, it holds none, and every
+ *     collection is left exactly as the client asked for it, unpaged where the client stated no page
  *
  * @returns A template structurally equivalent to `value`, rewritten where a policy requires it
  *
@@ -61,7 +62,7 @@ import { effective, type Range, type Shape } from "./value/index.js";
  */
 export function enforce(value: unknown, shape: ResourceShape, {
 
-	limit
+	limit = 0
 
 }: {
 
@@ -69,7 +70,7 @@ export function enforce(value: unknown, shape: ResourceShape, {
 
 } = {}): unknown {
 
-	return limit ? template(value, shape) : value; // an omitted or `0` page leaves the set unbounded
+	return limit > 0 && limit < Infinity ? template(value, shape) : value;
 
 
 	/**

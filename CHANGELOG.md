@@ -10,6 +10,20 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.17.0](https://github.com/grafctory/blue/compare/v0.16.0...HEAD)
 
+### Changed
+
+- **Breaking**: Close the template validation scope by default, so a template validated with no bounds may ask only for
+  the values a resource holds singly, and for links as the identifiers naming their targets; state `depth` to admit link
+  traversal, `limit` to admit collections and `stats` to admit aggregate transforms, or `Infinity` to lift a bound
+  altogether for trusted callers ([#46](https://github.com/grafctory/blue/issues/46))
+- **Breaking**: Read a `limit` of `0` as refusing every collection rather than as leaving the page to the caller, and
+  state `Infinity` where pages are to stay unbounded ([#46](https://github.com/grafctory/blue/issues/46))
+- **Breaking**: Count `depth` as the resources a template descends into, linked or embedded, through nested templates
+  and column or constraint path steps alike, so a collection may be paged, sorted and filtered on its own values at
+  depth `0`, and a path costs one level less than before ([#46](https://github.com/grafctory/blue/issues/46))
+- **Breaking**: Replace the `plain` option of template validation with `stats`, which admits the aggregate transforms
+  that `plain` used to refuse ([#46](https://github.com/grafctory/blue/issues/46))
+
 ## [0.16.0](https://github.com/grafctory/blue/compare/v0.15.1...v0.16.0) - 2026-11-26
 
 ### Added
