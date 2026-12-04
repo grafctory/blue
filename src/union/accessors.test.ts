@@ -252,7 +252,7 @@ describe("getBoundBranch", () => {
 
 	it("picks a localised branch for a plain string bound", async () => {
 
-		const branches = [number(), dictionary()];
+		const branches = [number(), dictionary(string())];
 
 		expect(getBoundBranch("M", branches)).toBe(branches[1]);
 
@@ -260,7 +260,7 @@ describe("getBoundBranch", () => {
 
 	it("picks nothing for a plain string bound over a string and a localised branch", async () => {
 
-		expect(getBoundBranch("M", [string(), dictionary()])).toBeUndefined();
+		expect(getBoundBranch("M", [string(), dictionary(string())])).toBeUndefined();
 
 	});
 
@@ -302,7 +302,7 @@ describe("getOptionBranch", () => {
 
 	it("picks a localised branch for a plain string or a tag map option", async () => {
 
-		const branches = [number(), dictionary()];
+		const branches = [number(), dictionary(string())];
 
 		expect(getOptionBranch("M", branches)).toBe(branches[1]);
 		expect(getOptionBranch({ en: ["M", "L"] }, branches)).toBe(branches[1]);
@@ -312,14 +312,14 @@ describe("getOptionBranch", () => {
 	it("picks nothing for an option fitting no branch", async () => {
 
 		expect(getOptionBranch(true, [string(), number()])).toBeUndefined();
-		expect(getOptionBranch({ "123": "M" }, [dictionary()])).toBeUndefined();
+		expect(getOptionBranch({ "123": "M" }, [dictionary(string())])).toBeUndefined();
 
 	});
 
 	it("picks nothing for an option fitting several branches", async () => {
 
 		expect(getOptionBranch("alpha", [string({ pattern: "^a" }), string({ pattern: "^b" })])).toBeUndefined();
-		expect(getOptionBranch("M", [string(), dictionary()])).toBeUndefined();
+		expect(getOptionBranch("M", [string(), dictionary(string())])).toBeUndefined();
 
 	});
 
@@ -365,7 +365,7 @@ describe("getModelBranches", () => {
 
 	it("fits a localised branch, which comes back coalesced", async () => {
 
-		const map = dictionary({ uniqueLang: true });
+		const map = dictionary(string(), { uniqueLang: true });
 		const branches = [string(), map];
 
 		expect(getModelBranches({}, branches)).toEqual(branches);
@@ -389,7 +389,7 @@ describe("getModelBranches", () => {
 
 	it("fits a localised branch by the tag ranges it names", async () => {
 
-		const map = dictionary({ uniqueLang: true });
+		const map = dictionary(string(), { uniqueLang: true });
 
 		expect(getModelBranches({ "*": {} }, [string(), map])).toEqual([map]);
 
@@ -474,7 +474,7 @@ describe("getModelBranches", () => {
 		// a tag range may also be a member name, so the object form is settled against the shape: a template where
 		// every key names a member of a nested resource, a map of tag ranges otherwise, never both
 
-		const map = dictionary({ uniqueLang: true });
+		const map = dictionary(string(), { uniqueLang: true });
 		const link = reference(resource({ name: optional(string()), en: optional(string()) }));
 
 		it("reads an object naming members alone as a template", async () => {
@@ -512,7 +512,7 @@ describe("getModelBranches", () => {
 		// a template may ask for members declared by different resource branches, each branch retrieving those it
 		// declares, as long as every member it asks for is declared by some branch
 
-		const map = dictionary();
+		const map = dictionary(string());
 		const Place = resource({ latitude: optional(number()) });
 		const Postal = resource({ street: optional(string()) });
 

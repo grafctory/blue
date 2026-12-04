@@ -51,33 +51,47 @@ export const validateString: (values: readonly unknown[], shape: StringShape, op
 
 }) => Optional<Trace> = scoped(state, model);
 
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 /**
- * Every constraint: a legal element of the shape's domain.
+ * Holds a single string to the constraints a string shape states of each value.
+ *
+ * Checks the length, the enumeration and the lexical pattern. Leaves out `hasValue`, which concerns a set of values
+ * rather than any single one. Strings held apart from a plain value set, such as the entries of a language map, are
+ * thus held to the same rules as the values of an ordinary string member of a resource.
+ *
+ * @param shape The shape the strings are matched against
+ *
+ * @returns A validator reporting each constraint a string breaks under its own facet
  */
-function state({
+export function validateText({
 
 	minLength,
 	maxLength,
 
 	pattern,
 
-	in: allowed,
-	hasValue: required
+	in: allowed
 
-}: StringShape): Validator<readonly unknown[]> {
+}: StringShape): Validator<string> {
+
+	return all(
+		length(minLength, maxLength),
+		domain(allowed),
+		format(pattern)
+	);
+
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * Every constraint: a legal element of the shape's domain.
+ */
+function state(shape: StringShape): Validator<readonly unknown[]> {
 
 	return array(
-		type(isString,
-			all(
-				length(minLength, maxLength),
-				domain(allowed),
-				format(pattern)
-			)
-		),
-		contains(required)
+		type(isString, validateText(shape)),
+		contains(shape.hasValue)
 	);
 
 }

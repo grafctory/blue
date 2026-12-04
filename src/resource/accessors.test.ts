@@ -123,7 +123,7 @@ it.each([
 	["boolean", boolean(), true],
 	["number", number(), 1.5],
 	["string", string(), "x"],
-	["dictionary", dictionary(), { en: ["x"] }],
+	["dictionary", dictionary(string()), { en: ["x"] }],
 	["reference", reference(resource({ id: id() })), target],
 	["resource", resource({ value: optional(string()) }), { value: "x" }]
 ])("pairs %s values with their member and value shape", async (kind, range, value) => {

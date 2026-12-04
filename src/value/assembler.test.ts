@@ -33,7 +33,7 @@ describe("narrowsShape", () => {
 		expect(narrowsShape(string({ minLength: 5 }), string())).toBeUndefined();
 		expect(narrowsShape(integer({ minInclusive: 0 }), integer())).toBeUndefined();
 		expect(narrowsShape(boolean(), boolean())).toBeUndefined();
-		expect(narrowsShape(dictionary({ uniqueLang: true }), dictionary())).toBeUndefined();
+		expect(narrowsShape(dictionary(string(), { uniqueLang: true }), dictionary(string()))).toBeUndefined();
 
 	});
 

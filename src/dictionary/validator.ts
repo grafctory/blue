@@ -26,8 +26,10 @@
 
 import { isArray, isObject, isString, opt as fold, type Optional } from "@grafctory/core";
 import { isTag, isTagRange, matchTag, type Tag } from "@grafctory/core/language";
-import { all, array, fail, length, object, pass, test, type Trace, type Validator } from "@grafctory/core/trace";
+import { all, array, fail, object, pass, test, type Trace, type Validator, values as contains }
+	from "@grafctory/core/trace";
 import { isAtomic } from "@grafctory/qest/model";
+import { validateText } from "../string/validator.js";
 import type { Scope } from "../value/validator.js";
 import { type DictionaryShape } from "./index.js";
 
@@ -35,14 +37,15 @@ import { type DictionaryShape } from "./index.js";
 /**
  * Validates values against a dictionary shape.
  *
- * Reports a value that is not a language map as a `{kind}` violation, and each entry that breaks a constraint under
- * its own facet, keyed by the tag it is stated under, so that a caller may tell which language failed and why. A tag
- * carries a single string where the shape states
- * {@link dictionary!DictionaryConstraints.uniqueLang | uniqueLang} and an array of strings otherwise; a value stated at
- * the other arity is rejected as a malformed map rather than as a broken constraint.
+ * Reports a value that is not a language map as a `{kind}` violation, and each entry that breaks a constraint under its
+ * own facet, keyed by the tag it is stated under, so that a caller may tell which language failed and why. Every string
+ * is held to the {@link dictionary!DictionaryShape | content shape}, whatever tag it is stated under. A tag carries a
+ * single string where the shape states {@link dictionary!DictionaryConstraints.uniqueLang | uniqueLang} and an array of
+ * strings otherwise. A value stated at the other arity is rejected as a malformed map, not as a broken constraint.
  *
- * A required language with no entry in any map is reported against the value set as a whole, since no tag carries it.
- * An empty set states no map and satisfies such a constraint, leaving presence to the cardinality of the member.
+ * A required language with no entry in any map, or a required text that no tag carries, is reported against the value
+ * set as a whole, since no single tag is at fault. An empty set states no map and satisfies both constraints. Whether
+ * some value must be present is decided by the cardinality of the member alone.
  *
  * @param values The values to validate
  * @param shape The shape the values are matched against
@@ -78,19 +81,21 @@ export function validateDictionary(values: readonly unknown[], shape: Dictionary
 
 	function state({
 
-		uniqueLang,
+		content,
 
-		minLength,
-		maxLength,
+		uniqueLang,
 
 		languageIn,
 		hasLanguage
 
 	}: DictionaryShape): Validator<readonly unknown[]> {
 
+		const matches = validateText(content);
+
 		return all(
 
 			covers(),
+			carries(),
 
 			array((value: unknown) => !isObject(value) ? ["{kind} expected <dictionary> value"]
 
@@ -104,20 +109,39 @@ export function validateDictionary(values: readonly unknown[], shape: Dictionary
 
 
 		/**
-		 * Holds the content of a tag to the stated arity, then to the length and language constraints; content stated
-		 * at the other arity is rejected as malformed rather than as a broken constraint.
+		 * Holds the content of a tag to the stated arity, then to the content shape and the language constraint;
+		 * content stated at the other arity is rejected as malformed rather than as a broken constraint.
 		 */
-		function entry(tag: Tag, text: unknown): Optional<Trace> {
+		function entry(tag: Tag, value: unknown): Optional<Trace> {
 
 			return uniqueLang === true
 
-				? isString(text)
-					? all(length(minLength, maxLength), accepts(tag))(text)
+				? isString(value)
+					? all(matches, accepts(tag))(value)
 					: ["expected string value"]
 
-				: isArray<string>(text, isString)
-					? all(array(length(minLength, maxLength)), accepts(tag))(text)
+				: isArray<string>(value, isString)
+					? all(array(matches), accepts(tag))(value)
 					: ["expected string array value"];
+
+		}
+
+		/**
+		 * Requires every text the content shape lists as required to be carried under some tag, in any map of the set.
+		 * An empty set states no map and passes, just as it does for the required languages listed by the shape.
+		 */
+		function carries(): Validator<readonly unknown[]> {
+
+			return values => values.length === 0 ? undefined : contains(content.hasValue)(values
+				.filter(value => isObject(value))
+				.flatMap(map => Object.values(map).flatMap(texts))
+			);
+
+		}
+
+		function texts(value: unknown): readonly string[] {
+
+			return isString(value) ? [value] : isArray<string>(value, isString) ? value : [];
 
 		}
 

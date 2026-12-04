@@ -23,10 +23,14 @@
  * [RDF 1.1](https://www.w3.org/TR/rdf11-concepts/#dfn-language-tagged-string) language-tagged strings. A property
  * whose value varies by language takes one member rather than one per language.
  *
+ * The text stated under each tag is described by an ordinary {@link string!StringShape | string shape}, so the same
+ * content rules hold for a localised value and its plain counterpart: `dictionary(text())` holds every entry to a
+ * single line of plain text, and `dictionary(markdown())` keeps every entry verbatim as Markdown.
+ *
  * > [!IMPORTANT]
  * > Contradictory constraints are rejected as the shape is built, so a shape that exists admits at least one value.
- * > Stating `minLength` above `maxLength` throws a {@link @grafctory/core!TraceError | TraceError}, and so does
- * > requiring a language that `languageIn` rules out, since no map could then satisfy both constraints.
+ * > Requiring a language that `languageIn` rules out throws a {@link @grafctory/core!TraceError | TraceError}, since no
+ * > map could then satisfy both constraints at once and the shape would admit nothing.
  *
  * How many strings a tag carries is fixed by {@link DictionaryConstraints.uniqueLang | uniqueLang}: a unique-tagged
  * shape gives every tag a single string, and any other gives every tag an array. A member ranging over a dictionary
@@ -52,11 +56,12 @@
  *
  * ```typescript
  * import { dictionary } from '@grafctory/blue/dictionary';
+ * import { markdown, string, text } from '@grafctory/blue/string';
  *
- * const label = dictionary({ uniqueLang: true });           // a single string per tag
- * const keywords = dictionary();                            // an array of strings per tag
- * const name = dictionary({ minLength: 1, maxLength: 200 });// length-constrained
- * const abstract = dictionary({ languageIn: ["en", "it"] });// language-restricted
+ * const label = dictionary(text(), { uniqueLang: true });                // a single line of plain text per tag
+ * const keywords = dictionary(string());                                 // an array of strings per tag
+ * const name = dictionary(text({ minLength: 1, maxLength: 200 }));       // length-constrained
+ * const abstract = dictionary(markdown(), { languageIn: ["en", "it"] }); // language-restricted Markdown
  * ```
  *
  * **Using in resource shapes**
@@ -64,11 +69,12 @@
  * ```typescript
  * import { multiple, optional, required, resource } from '@grafctory/blue/resource';
  * import { dictionary } from '@grafctory/blue/dictionary';
+ * import { markdown, text } from '@grafctory/blue/string';
  *
  * const Article = resource({
- *   title: required(dictionary({ uniqueLang: true, minLength: 1 })),
- *   abstract: optional(dictionary({ uniqueLang: true })),
- *   keywords: multiple(dictionary({ languageIn: ["en", "fr", "de"] }))
+ *   title: required(dictionary(text({ minLength: 1 }), { uniqueLang: true })),
+ *   abstract: optional(dictionary(markdown(), { uniqueLang: true })),
+ *   keywords: multiple(dictionary(text(), { languageIn: ["en", "fr", "de"] }))
  * });
  * ```
  *
@@ -82,7 +88,7 @@
  */
 
 import type { TagRange } from "@grafctory/core/language";
-import { TraceError } from "@grafctory/core/trace";
+import type { StringShape } from "../string/index.js";
 import { assemble } from "./assembler.js";
 
 
@@ -120,15 +126,14 @@ import { assemble } from "./assembler.js";
  * | Field         | Override Rule                                                              |
  * | ------------- | -------------------------------------------------------------------------- |
  * | `kind`        | Cannot be overridden                                                       |
- * | `minLength`   | Child may only raise the minimum length                                    |
- * | `maxLength`   | Child may only lower the maximum length                                    |
+ * | `content`     | Merged under the {@link string!StringShape} inheritance rules              |
  * | `languageIn`  | Child may only drop accepted ranges                                        |
  * | `hasLanguage` | Child may only add required ranges                                         |
  * | `uniqueLang`  | Child may add but not drop; an inherited constraint always carries through |
  *
  * **Cross-field validation**
  *
- * - merged `minLength` must be ≤ merged `maxLength`
+ * - the merged `content` must be consistent, as a {@link string!StringShape} must
  * - every merged `hasLanguage` range must be matchable by some tag the merged `languageIn` admits
  *
  * @see {@link https://www.w3.org/TR/json-ld11/#language-maps JSON-LD 1.1 § 9.8 Language Maps}
@@ -143,15 +148,28 @@ export type DictionaryShape = DictionaryConstraints & {
 	 */
 	readonly kind: "dictionary"
 
+	/**
+	 * The shape every string is held to, whatever tag it is stated under.
+	 *
+	 * Admits the {@link string!StringShape | string shapes} stating no datatype, such as
+	 * {@link string!string | string()}, {@link string!text | text()} and {@link string!markdown | markdown()}.
+	 * Localised text is typed as an RDF language-tagged string, so a shape fixing a datatype of its own, like
+	 * {@link string!date | date()} or {@link string!email | email()}, has no localised form.
+	 *
+	 * Length, pattern and enumeration constraints hold for each string separately, so an entry is held to them whatever
+	 * language it is stated in. Required values are matched across the strings of every map, under any tag.
+	 *
+	 * **Inheritance** — merged under the {@link string!StringShape} inheritance rules.
+	 */
+	readonly content: StringShape<string, undefined>
+
 }
 
 /**
  * Constraints accepted by the {@link dictionary} shape factory.
  *
- * Bounds the content a tag may carry, the languages the map may key it by, and the languages it must cover. Length
- * bounds are matched against each string separately, so a value is held to them whatever language it is stated in.
- *
- * @see {@link https://www.w3.org/TR/shacl/#core-components-string SHACL § 4.4 String-based Constraint Components}
+ * Bounds the languages a map may key its text by, the languages it must cover, and how many strings a tag carries. The
+ * rules for each string belong to the content shape, the first argument of the {@link dictionary} factory.
  */
 export type DictionaryConstraints = {
 
@@ -170,28 +188,6 @@ export type DictionaryConstraints = {
 	 * @see {@link https://www.w3.org/TR/shacl/#UniqueLangConstraintComponent SHACL § 4.4.5 sh:uniqueLang}
 	 */
 	readonly uniqueLang?: boolean
-
-	/**
-	 * Minimum string length in characters.
-	 *
-	 * **Inheritance** — child may only raise the minimum length.
-	 *
-	 * @defaultValue `undefined` (no minimum length)
-	 *
-	 * @see {@link https://www.w3.org/TR/shacl/#MinLengthConstraintComponent SHACL § 4.4.1 sh:minLength}
-	 */
-	readonly minLength?: number
-
-	/**
-	 * Maximum string length in characters.
-	 *
-	 * **Inheritance** — child may only lower the maximum length.
-	 *
-	 * @defaultValue `undefined` (no maximum length)
-	 *
-	 * @see {@link https://www.w3.org/TR/shacl/#MaxLengthConstraintComponent SHACL § 4.4.2 sh:maxLength}
-	 */
-	readonly maxLength?: number
 
 	/**
 	 * Allowed language ranges.
@@ -227,8 +223,10 @@ export type DictionaryConstraints = {
 	 *
 	 * @defaultValue `undefined` (no required languages)
 	 *
-	 * @see {@link https://www.w3.org/TR/shacl/#QualifiedValueShapeConstraintComponent SHACL § 4.7.3 sh:qualifiedValueShape}
+	 * @see [SHACL § 4.7.3 sh:qualifiedValueShape][shacl-qvs]
 	 * @see {@link https://www.rfc-editor.org/rfc/rfc4647.html RFC 4647 - Matching of Language Tags}
+	 *
+	 * [shacl-qvs]: https://www.w3.org/TR/shacl/#QualifiedValueShapeConstraintComponent
 	 */
 	readonly hasLanguage?: readonly TagRange[]
 
@@ -244,22 +242,26 @@ export type DictionaryConstraints = {
  *
  * @typeParam C The stated constraints
  *
+ * @param content The shape every string is held to, stating no datatype of its own
  * @param constraints Optional shape {@link DictionaryConstraints constraints}
  *
- * @returns An immutable shape admitting the language maps the constraints bound, carrying a single string per tag where
- *     they state {@link DictionaryConstraints.uniqueLang | uniqueLang}
+ * @returns An immutable shape admitting the language maps whose text matches `content` and which the constraints
+ *     bound, carrying a single string per tag where they state {@link DictionaryConstraints.uniqueLang | uniqueLang}
  *
  * @throws {@link @grafctory/core!TraceError | TraceError} Where the stated constraints contradict one another
  *
  * @example
  *
  * ```typescript
- * const label = required(dictionary({ uniqueLang: true }));
- * const description = optional(dictionary({ languageIn: ["en", "it"] }));
- * const keywords = multiple(dictionary({ languageIn: ["en"] }));
+ * const label = required(dictionary(text(), { uniqueLang: true }));
+ * const description = optional(dictionary(markdown(), { languageIn: ["en", "it"] }));
+ * const keywords = multiple(dictionary(text(), { languageIn: ["en"] }));
  * ```
  */
-export function dictionary<const C extends DictionaryConstraints = {}>(constraints?: C): DictionaryShape & {
+export function dictionary<const C extends DictionaryConstraints = {}>(
+	content: StringShape<string, undefined>,
+	constraints?: C
+): DictionaryShape & {
 
 	/**
 	 * Restricts every tag to a single string, exactly as stated.
@@ -271,6 +273,6 @@ export function dictionary<const C extends DictionaryConstraints = {}>(constrain
 
 } {
 
-	return assemble<C["uniqueLang"]>(constraints ?? {});
+	return assemble<C["uniqueLang"]>(content, constraints ?? {});
 
 }

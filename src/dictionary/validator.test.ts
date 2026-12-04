@@ -17,6 +17,7 @@
 
 import { describe, expect, it } from "vitest";
 import { dictionary } from "./index.js";
+import { markdown, string, text } from "../string/index.js";
 import { validateDictionary } from "./validator.js";
 
 
@@ -38,7 +39,7 @@ describe("validateDictionary", () => {
 
 	describe("unique-tagged arity", () => {
 
-		const unique = dictionary({ uniqueLang: true });
+		const unique = dictionary(string(), { uniqueLang: true });
 
 		describe("type filtering", () => {
 
@@ -128,7 +129,7 @@ describe("validateDictionary", () => {
 
 			it("does not apply constraints to structurally invalid entries", async () => {
 
-				const trace = validateDictionary([{ en: 42 }], dictionary({ uniqueLang: true, minLength: 5 }));
+				const trace = validateDictionary([{ en: 42 }], dictionary(string({ minLength: 5 }), { uniqueLang: true }));
 
 				expect(at(trace, "en")).toEqual(["expected string value"]);
 
@@ -152,7 +153,7 @@ describe("validateDictionary", () => {
 
 				expect(validateDictionary(
 					[{ en: "hello", fr: "bonjour" }],
-					dictionary({ uniqueLang: true, minLength: 3 })
+					dictionary(string({ minLength: 3 }), { uniqueLang: true })
 				)).toBeUndefined();
 
 			});
@@ -161,7 +162,7 @@ describe("validateDictionary", () => {
 
 				const trace = validateDictionary(
 					[{ en: "hi", fr: "bonjour" }],
-					dictionary({ uniqueLang: true, minLength: 5 })
+					dictionary(string({ minLength: 5 }), { uniqueLang: true })
 				);
 
 				expect(at(trace, "en")).toBeDefined();
@@ -173,7 +174,75 @@ describe("validateDictionary", () => {
 
 				const trace = validateDictionary(
 					[{ en: "hello", fr: "bonjour" }],
-					dictionary({ uniqueLang: true, maxLength: 5 })
+					dictionary(string({ maxLength: 5 }), { uniqueLang: true })
+				);
+
+				expect(at(trace, "fr")).toBeDefined();
+				expect(at(trace, "en")).toBeUndefined();
+
+			});
+
+		});
+
+		describe("content constraints", () => {
+
+			it.each([
+				["a single line of plain text", "hello world"],
+				["a single word", "hello"]
+			])("returns undefined for %s under a plain text shape", async (_label, value) => {
+
+				expect(validateDictionary([{ en: value }], dictionary(text(), { uniqueLang: true }))).toBeUndefined();
+
+			});
+
+			it.each([
+				["a line break", "hello\nworld"],
+				["a tab", "hello\tworld"],
+				["leading whitespace", " hello"],
+				["trailing whitespace", "hello "],
+				["repeated spaces", "hello  world"],
+				["blank content", " "]
+			])("keys a pattern violation by the tag carrying %s under a plain text shape", async (_label, value) => {
+
+				const trace = validateDictionary([{ en: "hello", fr: value }], dictionary(text(), { uniqueLang: true }));
+
+				expect(JSON.stringify(at(trace, "fr"))).toContain("{pattern}");
+				expect(at(trace, "en")).toBeUndefined();
+
+			});
+
+			it("returns undefined for formatted content under a Markdown shape", async () => {
+
+				expect(validateDictionary(
+					[{ en: "first line  \nsecond line\n\n- item", it: " prima riga\n" }],
+					dictionary(markdown(), { uniqueLang: true })
+				)).toBeUndefined();
+
+			});
+
+			it("requires the texts the content lists to be carried under some tag", async () => {
+
+				const shape = dictionary(string({ hasValue: ["Widget"] }), { uniqueLang: true });
+
+				expect(validateDictionary([{ en: "Widget", it: "Aggeggio" }], shape)).toBeUndefined();
+				expect(validateDictionary([{ en: "Gadget" }], shape)).toContainEqual(expect.stringContaining("Widget"));
+				expect(validateDictionary([], shape)).toBeUndefined();
+
+			});
+
+			it("finds a required text in any map of the set", async () => {
+
+				const shape = dictionary(string({ hasValue: ["Widget"] }), { uniqueLang: true });
+
+				expect(validateDictionary([{ en: "Gadget" }, { it: "Widget" }], shape)).toBeUndefined();
+
+			});
+
+			it("keys an enumeration violation by the tag carrying an unlisted text", async () => {
+
+				const trace = validateDictionary(
+					[{ en: "open", fr: "fermé" }],
+					dictionary(string("open", "closed"), { uniqueLang: true })
 				);
 
 				expect(at(trace, "fr")).toBeDefined();
@@ -189,7 +258,7 @@ describe("validateDictionary", () => {
 
 				expect(validateDictionary(
 					[{ en: "hello", fr: "bonjour" }],
-					dictionary({ uniqueLang: true, languageIn: ["en", "fr"] })
+					dictionary(string(), { uniqueLang: true, languageIn: ["en", "fr"] })
 				)).toBeUndefined();
 
 			});
@@ -198,7 +267,7 @@ describe("validateDictionary", () => {
 
 				const trace = validateDictionary(
 					[{ en: "hello", de: "hallo" }],
-					dictionary({ uniqueLang: true, languageIn: ["en", "fr"] })
+					dictionary(string(), { uniqueLang: true, languageIn: ["en", "fr"] })
 				);
 
 				expect(at(trace, "de")).toBeDefined();
@@ -208,7 +277,7 @@ describe("validateDictionary", () => {
 
 			it("matches a tag against a range by basic filtering", async () => {
 
-				const shape = dictionary({ uniqueLang: true, languageIn: ["en"] });
+				const shape = dictionary(string(), { uniqueLang: true, languageIn: ["en"] });
 
 				expect(validateDictionary([{ "en-US": "color" }], shape)).toBeUndefined();
 				expect(validateDictionary([{ "en-GB": "colour" }], shape)).toBeUndefined();
@@ -219,7 +288,7 @@ describe("validateDictionary", () => {
 
 				expect(at(validateDictionary(
 					[{ en: "hello" }],
-					dictionary({ uniqueLang: true, languageIn: ["en-US"] })
+					dictionary(string(), { uniqueLang: true, languageIn: ["en-US"] })
 				), "en")).toBeDefined();
 
 			});
@@ -230,10 +299,8 @@ describe("validateDictionary", () => {
 
 			it("returns undefined when every constraint is satisfied", async () => {
 
-				expect(validateDictionary([{ en: "hello", fr: "bonjour" }], dictionary({
+				expect(validateDictionary([{ en: "hello", fr: "bonjour" }], dictionary(string({ minLength: 2, maxLength: 10 }), {
 					uniqueLang: true,
-					minLength: 2,
-					maxLength: 10,
 					languageIn: ["en", "fr"]
 				}))).toBeUndefined();
 
@@ -241,9 +308,8 @@ describe("validateDictionary", () => {
 
 			it("keys a violation by the tag breaking the length bound", async () => {
 
-				expect(at(validateDictionary([{ en: "hello" }], dictionary({
+				expect(at(validateDictionary([{ en: "hello" }], dictionary(string({ minLength: 10 }), {
 					uniqueLang: true,
-					minLength: 10,
 					languageIn: ["en"]
 				})), "en")).toBeDefined();
 
@@ -251,9 +317,8 @@ describe("validateDictionary", () => {
 
 			it("keys a violation by the tag breaking the language constraint", async () => {
 
-				expect(at(validateDictionary([{ fr: "bonjour" }], dictionary({
+				expect(at(validateDictionary([{ fr: "bonjour" }], dictionary(string({ minLength: 2 }), {
 					uniqueLang: true,
-					minLength: 2,
 					languageIn: ["en"]
 				})), "fr")).toBeDefined();
 
@@ -265,7 +330,7 @@ describe("validateDictionary", () => {
 
 	describe("stacked arity", () => {
 
-		const stacked = dictionary();
+		const stacked = dictionary(string());
 
 		describe("type filtering", () => {
 
@@ -314,20 +379,20 @@ describe("validateDictionary", () => {
 
 			});
 
-			it.each<[string, readonly string[], Record<string, number>]>([
+			it.each<[string, readonly string[], { readonly minLength?: number, readonly maxLength?: number }]>([
 				["several texts below the lower bound", ["ab", "c", "d"], { minLength: 3 }],
 				["several texts above the upper bound", ["toolong", "alsotoolong"], { maxLength: 3 }],
 				["one text among several breaking the bound", ["ab", "hello", "c"], { minLength: 3 }]
 			])("keys a length violation by the tag carrying %s", async (_label, texts, constraints) => {
 
-				expect(JSON.stringify(at(validateDictionary([{ en: texts }], dictionary(constraints)), "en")))
+				expect(JSON.stringify(at(validateDictionary([{ en: texts }], dictionary(string(constraints))), "en")))
 					.toContain("{length}");
 
 			});
 
 			it("keys a length violation by the text breaking the bound within a tag", async () => {
 
-				const trace = validateDictionary([{ en: ["hello", "ab"] }], dictionary({ minLength: 3 }));
+				const trace = validateDictionary([{ en: ["hello", "ab"] }], dictionary(string({ minLength: 3 })));
 
 				expect(JSON.stringify(at(trace, "en"))).toContain("1");
 
@@ -335,7 +400,7 @@ describe("validateDictionary", () => {
 
 			it("keys a violation by the map carrying it, a member admitting several", async () => {
 
-				const trace = validateDictionary([{ en: ["hello"] }, { en: ["ab"] }], dictionary({ minLength: 3 }));
+				const trace = validateDictionary([{ en: ["hello"] }, { en: ["ab"] }], dictionary(string({ minLength: 3 })));
 
 				expect(trace).toEqual([{ "1": [{ en: expect.anything() }] }]);
 
@@ -366,10 +431,32 @@ describe("validateDictionary", () => {
 
 			it("holds every string under a tag to the bounds", async () => {
 
-				const shape = dictionary({ minLength: 3 });
+				const shape = dictionary(string({ minLength: 3 }));
 
 				expect(validateDictionary([{ en: ["hello", "hey"] }], shape)).toBeUndefined();
 				expect(at(validateDictionary([{ en: ["hello", "hi"] }], shape), "en")).toBeDefined();
+
+			});
+
+		});
+
+		describe("content constraints", () => {
+
+			it("keys a pattern violation by the text breaking it within a tag", async () => {
+
+				const trace = validateDictionary([{ en: ["hello", "hello\nworld"] }], dictionary(text()));
+
+				expect(JSON.stringify(at(trace, "en"))).toContain("1");
+				expect(JSON.stringify(at(trace, "en"))).toContain("{pattern}");
+
+			});
+
+			it("requires the texts the content lists to be carried among the strings of some tag", async () => {
+
+				const shape = dictionary(string({ hasValue: ["Widget"] }));
+
+				expect(validateDictionary([{ en: ["Gadget", "Widget"] }], shape)).toBeUndefined();
+				expect(validateDictionary([{ en: ["Gadget"] }], shape)).toContainEqual(expect.stringContaining("Widget"));
 
 			});
 
@@ -381,7 +468,7 @@ describe("validateDictionary", () => {
 
 				const trace = validateDictionary(
 					[{ en: ["hello"], de: ["hallo"] }],
-					dictionary({ languageIn: ["en", "fr"] })
+					dictionary(string(), { languageIn: ["en", "fr"] })
 				);
 
 				expect(at(trace, "de")).toBeDefined();
@@ -401,7 +488,7 @@ describe("validateDictionary", () => {
 
 			expect(validateDictionary(
 				[{ en: "hello", fr: "bonjour" }],
-				dictionary({ uniqueLang: true, hasLanguage: ["en", "fr"] })
+				dictionary(string(), { uniqueLang: true, hasLanguage: ["en", "fr"] })
 			)).toBeUndefined();
 
 		});
@@ -410,7 +497,7 @@ describe("validateDictionary", () => {
 
 			expect(validateDictionary(
 				[{ "en-US": "color" }],
-				dictionary({ uniqueLang: true, hasLanguage: ["en"] })
+				dictionary(string(), { uniqueLang: true, hasLanguage: ["en"] })
 			)).toBeUndefined();
 
 		});
@@ -419,7 +506,7 @@ describe("validateDictionary", () => {
 
 			expect(validateDictionary(
 				[{ en: "hello" }],
-				dictionary({ uniqueLang: true, hasLanguage: ["en-US"] })
+				dictionary(string(), { uniqueLang: true, hasLanguage: ["en-US"] })
 			)).toContainEqual(missing);
 
 		});
@@ -428,14 +515,14 @@ describe("validateDictionary", () => {
 
 			expect(validateDictionary(
 				[{ fr: "bonjour" }],
-				dictionary({ uniqueLang: true, hasLanguage: ["en"] })
+				dictionary(string(), { uniqueLang: true, hasLanguage: ["en"] })
 			)).toEqual([missing]);
 
 		});
 
 		it("matches the wildcard by any entry, so as to require a non-empty map", async () => {
 
-			const shape = dictionary({ uniqueLang: true, hasLanguage: ["*"] });
+			const shape = dictionary(string(), { uniqueLang: true, hasLanguage: ["*"] });
 
 			expect(validateDictionary([{ zxx: "ISO-639" }], shape)).toBeUndefined();
 			expect(validateDictionary([{}], shape)).toEqual([missing]);
@@ -444,13 +531,13 @@ describe("validateDictionary", () => {
 
 		it("accepts empty values", async () => {
 
-			expect(validateDictionary([], dictionary({ hasLanguage: ["en"] }))).toBeUndefined();
+			expect(validateDictionary([], dictionary(string(), { hasLanguage: ["en"] }))).toBeUndefined();
 
 		});
 
 		it("does not count a tag carrying an empty array", async () => {
 
-			const shape = dictionary({ hasLanguage: ["en"] });
+			const shape = dictionary(string(), { hasLanguage: ["en"] });
 
 			expect(validateDictionary([{ en: ["hello"] }], shape)).toBeUndefined();
 			expect(validateDictionary([{ en: [] }], shape)).toEqual([missing]);
@@ -461,7 +548,7 @@ describe("validateDictionary", () => {
 
 			expect(validateDictionary(
 				[{ en: "hello" }, { fr: "bonjour" }],
-				dictionary({ uniqueLang: true, hasLanguage: ["en", "fr"] })
+				dictionary(string(), { uniqueLang: true, hasLanguage: ["en", "fr"] })
 			)).toBeUndefined();
 
 		});
@@ -470,20 +557,20 @@ describe("validateDictionary", () => {
 
 			expect(validateDictionary(
 				[{ en: ["hello"] }],
-				dictionary({ uniqueLang: true, hasLanguage: ["en"] })
+				dictionary(string(), { uniqueLang: true, hasLanguage: ["en"] })
 			)).toContainEqual(missing);
 
 		});
 
 		it("returns undefined for an empty array of required ranges", async () => {
 
-			expect(validateDictionary([], dictionary({ hasLanguage: [] }))).toBeUndefined();
+			expect(validateDictionary([], dictionary(string(), { hasLanguage: [] }))).toBeUndefined();
 
 		});
 
 		it("is not enforced at model scope, which checks the form alone", async () => {
 
-			expect(validateDictionary([{}], dictionary({ hasLanguage: ["en"] }), { scope: "model" })).toBeUndefined();
+			expect(validateDictionary([{}], dictionary(string(), { hasLanguage: ["en"] }), { scope: "model" })).toBeUndefined();
 
 		});
 
@@ -491,8 +578,8 @@ describe("validateDictionary", () => {
 
 	describe("model scope", () => {
 
-		const unique = dictionary({ uniqueLang: true });
-		const stacked = dictionary({ uniqueLang: false });
+		const unique = dictionary(string(), { uniqueLang: true });
+		const stacked = dictionary(string(), { uniqueLang: false });
 
 		// a localised member is asked for either coalesced, as the atomic placeholder, or structurally, as a map
 		// naming the language ranges wanted rather than the tags they match, the wildcard included

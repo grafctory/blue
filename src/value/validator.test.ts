@@ -32,7 +32,7 @@ describe("validateShape", () => {
 		expect(validateShape(["Widget"], string())).toBeUndefined();
 		expect(validateShape([42], integer())).toBeUndefined();
 		expect(validateShape([true], boolean())).toBeUndefined();
-		expect(validateShape([{ en: ["Widget"] }], dictionary())).toBeUndefined();
+		expect(validateShape([{ en: ["Widget"] }], dictionary(string()))).toBeUndefined();
 		expect(validateShape(["base:/vendors/1"], reference(resource({ id: id() })))).toBeUndefined();
 
 	});

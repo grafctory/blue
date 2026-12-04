@@ -697,7 +697,7 @@ describe("effective", () => {
 
 			expect(range(piped(["count"], integer())).shape).toEqual(integer());
 			expect(range(piped(["count"], string())).shape).toEqual(integer());
-			expect(range(piped(["count"], dictionary())).shape).toEqual(integer());
+			expect(range(piped(["count"], dictionary(string()))).shape).toEqual(integer());
 			expect(range(piped(["count"], reference(resource({ id: id() })))).shape).toEqual(integer());
 
 		});
@@ -1000,7 +1000,7 @@ describe("effective", () => {
 
 		it("is reached as the structured value it is where no transform reads it", async () => {
 
-			const shape = resource({ label: required(dictionary({ uniqueLang: true })) });
+			const shape = resource({ label: required(dictionary(string(), { uniqueLang: true })) });
 
 			expect(eager(range(effective(shape, probe(["label"]))).shape).kind).toBe("dictionary");
 
@@ -1008,7 +1008,7 @@ describe("effective", () => {
 
 		it("is read as text where a transform reads it", async () => {
 
-			const shape = dictionary({ uniqueLang: true });
+			const shape = dictionary(string(), { uniqueLang: true });
 
 			expect(range(piped(["lower"], shape)).shape).toEqual(string());
 			expect(range(piped(["upper"], shape)).shape).toEqual(string());
@@ -1019,13 +1019,13 @@ describe("effective", () => {
 
 		it("is read as text whatever the tags carry", async () => {
 
-			expect(range(piped(["lower"], dictionary())).shape).toEqual(string());
+			expect(range(piped(["lower"], dictionary(string()))).shape).toEqual(string());
 
 		});
 
 		it("drops a transform text cannot be read through", async () => {
 
-			const shape = dictionary({ uniqueLang: true });
+			const shape = dictionary(string(), { uniqueLang: true });
 
 			expect(piped(["year"], shape)).toBe("incompatible transform input");
 			expect(piped(["abs"], shape)).toBe("incompatible transform input");
@@ -1037,7 +1037,7 @@ describe("effective", () => {
 
 			const shape = resource({
 				value: required(union(
-					resource({ label: required(dictionary({ uniqueLang: true })) }),
+					resource({ label: required(dictionary(string(), { uniqueLang: true })) }),
 					resource({ label: required(integer()) })
 				))
 			});
@@ -1055,8 +1055,8 @@ describe("effective", () => {
 			// bounds count the maps a member admits, the tags within one being a matter for the shape itself
 
 			const Item = resource({
-				label: required(dictionary({ uniqueLang: true })),
-				labels: nonempty(dictionary())
+				label: required(dictionary(string(), { uniqueLang: true })),
+				labels: nonempty(dictionary(string()))
 			});
 
 			const Wrapper = resource({ items: multiple(reference(Item)) });
@@ -1085,7 +1085,7 @@ describe("effective", () => {
 
 			it("caps the count at one where a transform combines the text read", async () => {
 
-				const reached = range(effective(resource({ labels: nonempty(dictionary()) }), probe(["labels"], ["min"])));
+				const reached = range(effective(resource({ labels: nonempty(dictionary(string())) }), probe(["labels"], ["min"])));
 
 				expect(reached.shape).toEqual(string());
 				expect(reached.maxCount).toBe(1);
@@ -1153,7 +1153,7 @@ describe("effective", () => {
 			["boolean", boolean()],
 			["number", integer()],
 			["string", string()],
-			["dictionary", dictionary()]
+			["dictionary", dictionary(string())]
 		])("is reached as itself where the path names no member, %s", async (_label, shape) => {
 
 			expect(range(effective(shape, probe([]))).shape).toBe(shape);

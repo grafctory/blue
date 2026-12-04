@@ -16,6 +16,7 @@
 
 
 import { describe, expect, it } from "vitest";
+import { markdown, string, text } from "../string/index.js";
 import { dictionary } from "./index.js";
 
 
@@ -27,14 +28,14 @@ describe("factories", () => {
 
 			it("returns a shape with kind 'dictionary'", async () => {
 
-				expect(dictionary().kind).toBe("dictionary");
-				expect(dictionary({ uniqueLang: true }).kind).toBe("dictionary");
+				expect(dictionary(string()).kind).toBe("dictionary");
+				expect(dictionary(string(), { uniqueLang: true }).kind).toBe("dictionary");
 
 			});
 
 			it("returns an immutable shape", async () => {
 
-				const shape = dictionary();
+				const shape = dictionary(string());
 
 				expect(() => Object.assign(shape, { kind: "string" })).toThrow();
 
@@ -46,27 +47,28 @@ describe("factories", () => {
 
 			it("accepts the arity constraint", async () => {
 
-				expect(dictionary({ uniqueLang: true }).uniqueLang).toBe(true);
-				expect(dictionary({ uniqueLang: false }).uniqueLang).toBe(false);
+				expect(dictionary(string(), { uniqueLang: true }).uniqueLang).toBe(true);
+				expect(dictionary(string(), { uniqueLang: false }).uniqueLang).toBe(false);
 
 			});
 
-			it("accepts the length constraints", async () => {
+			it("carries the content shape", async () => {
 
-				expect(dictionary({ minLength: 1 }).minLength).toBe(1);
-				expect(dictionary({ maxLength: 100 }).maxLength).toBe(100);
+				expect(dictionary(string()).content).toEqual(string());
+				expect(dictionary(text({ minLength: 1 })).content).toEqual(text({ minLength: 1 }));
+				expect(dictionary(markdown()).content).toEqual(markdown());
 
 			});
 
 			it("accepts the language constraint", async () => {
 
-				expect(dictionary({ languageIn: ["en", "fr"] }).languageIn).toEqual(["en", "fr"]);
+				expect(dictionary(string(), { languageIn: ["en", "fr"] }).languageIn).toEqual(["en", "fr"]);
 
 			});
 
 			it("accepts the required language constraint", async () => {
 
-				expect(dictionary({ hasLanguage: ["en"] }).hasLanguage).toEqual(["en"]);
+				expect(dictionary(string(), { hasLanguage: ["en"] }).hasLanguage).toEqual(["en"]);
 
 			});
 
@@ -74,20 +76,21 @@ describe("factories", () => {
 
 				it("accepts multiple constraints", async () => {
 
-					const shape = dictionary({
-						uniqueLang: true, minLength: 1, maxLength: 100, languageIn: ["en", "fr"]
+					const shape = dictionary(string({ minLength: 1, maxLength: 100 }), {
+						uniqueLang: true,
+						languageIn: ["en", "fr"]
 					});
 
 					expect(shape.uniqueLang).toBe(true);
-					expect(shape.minLength).toBe(1);
-					expect(shape.maxLength).toBe(100);
+					expect(shape.content.minLength).toBe(1);
+					expect(shape.content.maxLength).toBe(100);
 					expect(shape.languageIn).toEqual(["en", "fr"]);
 
 				});
 
 				it("includes only provided entries", async () => {
 
-					expect(Object.keys(dictionary()).sort()).toEqual(["kind"]);
+					expect(Object.keys(dictionary(string())).sort()).toEqual(["content", "kind"]);
 
 				});
 
@@ -95,15 +98,9 @@ describe("factories", () => {
 
 			describe("consistency", () => {
 
-				it("rejects contradictory length bounds", async () => {
-
-					expect(() => dictionary({ minLength: 10, maxLength: 5 })).toThrow(RangeError);
-
-				});
-
 				it("rejects required ranges no accepted tag could match", async () => {
 
-					expect(() => dictionary({ languageIn: ["fr"], hasLanguage: ["en"] })).toThrow(RangeError);
+					expect(() => dictionary(string(), { languageIn: ["fr"], hasLanguage: ["en"] })).toThrow(RangeError);
 
 				});
 

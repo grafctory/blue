@@ -265,9 +265,9 @@ describe("Match", () => {
 		size: optional(integer()),
 
 		tags: multiple(string()),
-		label: optional(dictionary({ uniqueLang: true })),
-		notes: optional(dictionary()),
-		title: required(union(integer(), dictionary({ uniqueLang: true }))),
+		label: optional(dictionary(string(), { uniqueLang: true })),
+		notes: optional(dictionary(string())),
+		title: required(union(integer(), dictionary(string(), { uniqueLang: true }))),
 
 		vendor: optional(reference(Vendor)),
 		vendors: multiple(reference(Vendor)),
@@ -459,7 +459,7 @@ describe("Model", () => {
 
 		name: required(string()),
 		tags: multiple(string()),
-		label: optional(dictionary({ uniqueLang: true })),
+		label: optional(dictionary(string(), { uniqueLang: true })),
 
 		vendor: optional(reference(Vendor)),
 		vendors: multiple(reference(Vendor)),
@@ -467,7 +467,7 @@ describe("Model", () => {
 		rating: optional(resource({ average: required(number()) })),
 
 		code: optional(union(string(), integer())),
-		title: optional(union(string(), dictionary({ uniqueLang: true })))
+		title: optional(union(string(), dictionary(string(), { uniqueLang: true })))
 
 	});
 

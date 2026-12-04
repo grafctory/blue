@@ -673,44 +673,44 @@ describe("factories", () => {
 		});
 
 		test("required → exactly one value", () => {
-			expectTypeOf(required(string())).toEqualTypeOf<Property<StringShape, 1, 1>>();
+			expectTypeOf(required(string())).toEqualTypeOf<Property<StringShape<string, undefined>, 1, 1>>();
 		});
 
 		test("optional → at most one value", () => {
-			expectTypeOf(optional(string())).toEqualTypeOf<Property<StringShape, undefined, 1>>();
+			expectTypeOf(optional(string())).toEqualTypeOf<Property<StringShape<string, undefined>, undefined, 1>>();
 		});
 
 		test("nonempty → at least one value", () => {
-			expectTypeOf(nonempty(string())).toEqualTypeOf<Property<StringShape, 1, undefined>>();
+			expectTypeOf(nonempty(string())).toEqualTypeOf<Property<StringShape<string, undefined>, 1, undefined>>();
 		});
 
 		test("multiple → any number of values", () => {
-			expectTypeOf(multiple(string())).toEqualTypeOf<Property<StringShape, undefined, undefined>>();
+			expectTypeOf(multiple(string())).toEqualTypeOf<Property<StringShape<string, undefined>, undefined, undefined>>();
 		});
 
 		test("the cardinality factories accept constraints", () => {
 			expectTypeOf(required(string(), { foreign: true }))
-				.toEqualTypeOf<{ readonly foreign: true } & Property<StringShape, 1, 1>>();
+				.toEqualTypeOf<{ readonly foreign: true } & Property<StringShape<string, undefined>, 1, 1>>();
 		});
 
 		test("property → the bounds it was given", () => {
 			expectTypeOf(property(string(), { minCount: 2, maxCount: 5 }))
-				.toEqualTypeOf<Property<StringShape, 2, 5>>();
+				.toEqualTypeOf<Property<StringShape<string, undefined>, 2, 5>>();
 		});
 
 		test("property → unstated bounds where none are given", () => {
 			expectTypeOf(property(string()))
-				.toEqualTypeOf<Property<StringShape, undefined, undefined>>();
+				.toEqualTypeOf<Property<StringShape<string, undefined>, undefined, undefined>>();
 		});
 
 		test("property → one bound where only one is given", () => {
 			expectTypeOf(property(string(), { minCount: 1 }))
-				.toEqualTypeOf<Property<StringShape, 1, undefined>>();
+				.toEqualTypeOf<Property<StringShape<string, undefined>, 1, undefined>>();
 		});
 
 		test("property → accepts constraints after the range", () => {
 			expectTypeOf(property(string(), { foreign: true, forward: "https://example.org/label", maxCount: 1 }))
-				.toEqualTypeOf<{ readonly foreign: true, readonly forward: "https://example.org/label" } & Property<StringShape, undefined, 1>>();
+				.toEqualTypeOf<{ readonly foreign: true, readonly forward: "https://example.org/label" } & Property<StringShape<string, undefined>, undefined, 1>>();
 		});
 
 		test("property → rejects an unknown constraint", () => {

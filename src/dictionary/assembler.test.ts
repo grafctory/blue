@@ -17,6 +17,7 @@
 
 import { describe, expect, it } from "vitest";
 import { checkDictionary, mergeDictionary, narrowsDictionary } from "./assembler.js";
+import { string, text } from "../string/index.js";
 import { dictionary } from "./index.js";
 
 
@@ -24,23 +25,7 @@ describe("checkDictionary", () => {
 
 	it("returns undefined for consistent constraints", async () => {
 
-		expect(checkDictionary({ minLength: 3, maxLength: 10 })).toBeUndefined();
-		expect(checkDictionary({ minLength: 5, maxLength: 5 })).toBeUndefined();
 		expect(checkDictionary({})).toBeUndefined();
-
-	});
-
-	it("returns trace for minLength > maxLength", async () => {
-
-		expect(checkDictionary({ minLength: 10, maxLength: 5 }))
-			.toContainEqual(expect.stringContaining("{minLength/maxLength}"));
-
-	});
-
-	it("returns undefined when only one bound is specified", async () => {
-
-		expect(checkDictionary({ minLength: 5 })).toBeUndefined();
-		expect(checkDictionary({ maxLength: 10 })).toBeUndefined();
 
 	});
 
@@ -91,39 +76,52 @@ describe("narrowsDictionary", () => {
 
 	it("accepts an identical child", async () => {
 
-		expect(narrowsDictionary(dictionary(), dictionary())).toBeUndefined();
+		expect(narrowsDictionary(dictionary(string()), dictionary(string()))).toBeUndefined();
+
+	});
+
+	it("accepts a child content that keeps the inherited pattern", async () => {
+
+		expect(narrowsDictionary(dictionary(text()), dictionary(text()))).toBeUndefined();
+		expect(narrowsDictionary(dictionary(string()), dictionary(text()))).toBeUndefined();
+
+	});
+
+	it("rejects a child content with a mismatched pattern", async () => {
+
+		expect(narrowsDictionary(dictionary(string({ pattern: /^\w+$/ })), dictionary(text()))).toBeDefined();
 
 	});
 
 	it("accepts a child that tightens minLength", async () => {
 
-		expect(narrowsDictionary(dictionary({ minLength: 5 }), dictionary())).toBeUndefined();
+		expect(narrowsDictionary(dictionary(string({ minLength: 5 })), dictionary(string()))).toBeUndefined();
 
 	});
 
 	it("rejects a child that widens minLength", async () => {
 
-		expect(narrowsDictionary(dictionary({ minLength: 1 }), dictionary({ minLength: 5 }))).toBeDefined();
+		expect(narrowsDictionary(dictionary(string({ minLength: 1 })), dictionary(string({ minLength: 5 })))).toBeDefined();
 
 	});
 
 	it("accepts a child that tightens maxLength", async () => {
 
-		expect(narrowsDictionary(dictionary({ maxLength: 5 }), dictionary({ maxLength: 10 }))).toBeUndefined();
+		expect(narrowsDictionary(dictionary(string({ maxLength: 5 })), dictionary(string({ maxLength: 10 })))).toBeUndefined();
 
 	});
 
 	it("rejects a child that widens maxLength", async () => {
 
-		expect(narrowsDictionary(dictionary({ maxLength: 10 }), dictionary({ maxLength: 5 }))).toBeDefined();
+		expect(narrowsDictionary(dictionary(string({ maxLength: 10 })), dictionary(string({ maxLength: 5 })))).toBeDefined();
 
 	});
 
 	it("rejects a child with a disjoint languageIn", async () => {
 
 		expect(narrowsDictionary(
-			dictionary({ languageIn: ["en"] }),
-			dictionary({ languageIn: ["fr"] })
+			dictionary(string(), { languageIn: ["en"] }),
+			dictionary(string(), { languageIn: ["fr"] })
 		)).toBeDefined();
 
 	});
@@ -131,8 +129,8 @@ describe("narrowsDictionary", () => {
 	it("accepts a child narrowing languageIn", async () => {
 
 		expect(narrowsDictionary(
-			dictionary({ languageIn: ["en"] }),
-			dictionary({ languageIn: ["en", "fr"] })
+			dictionary(string(), { languageIn: ["en"] }),
+			dictionary(string(), { languageIn: ["en", "fr"] })
 		)).toBeUndefined();
 
 	});
@@ -142,8 +140,8 @@ describe("narrowsDictionary", () => {
 		// a range the parent omits would be intersected away, leaving the state wider than the shape admits
 
 		expect(narrowsDictionary(
-			dictionary({ languageIn: ["en", "fr"] }),
-			dictionary({ languageIn: ["en"] })
+			dictionary(string(), { languageIn: ["en", "fr"] }),
+			dictionary(string(), { languageIn: ["en"] })
 		)).toBeDefined();
 
 	});
@@ -151,23 +149,23 @@ describe("narrowsDictionary", () => {
 	it("accepts a child adding required ranges", async () => {
 
 		expect(narrowsDictionary(
-			dictionary({ hasLanguage: ["en", "fr"] }),
-			dictionary({ hasLanguage: ["en"] })
+			dictionary(string(), { hasLanguage: ["en", "fr"] }),
+			dictionary(string(), { hasLanguage: ["en"] })
 		)).toBeUndefined();
 
 	});
 
 	it("accepts a child inheriting required ranges", async () => {
 
-		expect(narrowsDictionary(dictionary(), dictionary({ hasLanguage: ["en"] }))).toBeUndefined();
+		expect(narrowsDictionary(dictionary(string()), dictionary(string(), { hasLanguage: ["en"] }))).toBeUndefined();
 
 	});
 
 	it("rejects a child dropping required ranges", async () => {
 
 		expect(narrowsDictionary(
-			dictionary({ hasLanguage: ["fr"] }),
-			dictionary({ hasLanguage: ["en", "fr"] })
+			dictionary(string(), { hasLanguage: ["fr"] }),
+			dictionary(string(), { hasLanguage: ["en", "fr"] })
 		)).toContainEqual(expect.stringContaining("{hasLanguage}"));
 
 	});
@@ -175,27 +173,27 @@ describe("narrowsDictionary", () => {
 	it("rejects a child narrowing languageIn below an inherited required range", async () => {
 
 		expect(narrowsDictionary(
-			dictionary({ languageIn: ["fr"] }),
-			dictionary({ languageIn: ["en", "fr"], hasLanguage: ["en"] })
+			dictionary(string(), { languageIn: ["fr"] }),
+			dictionary(string(), { languageIn: ["en", "fr"], hasLanguage: ["en"] })
 		)).toBeDefined();
 
 	});
 
 	it("accepts a child that inherits a unique-tagged parent", async () => {
 
-		expect(narrowsDictionary(dictionary(), dictionary({ uniqueLang: true }))).toBeUndefined();
+		expect(narrowsDictionary(dictionary(string()), dictionary(string(), { uniqueLang: true }))).toBeUndefined();
 
 	});
 
 	it("accepts a child that adds the arity constraint", async () => {
 
-		expect(narrowsDictionary(dictionary({ uniqueLang: true }), dictionary())).toBeUndefined();
+		expect(narrowsDictionary(dictionary(string(), { uniqueLang: true }), dictionary(string()))).toBeUndefined();
 
 	});
 
 	it("rejects a child that drops a unique-tagged parent", async () => {
 
-		expect(narrowsDictionary(dictionary({ uniqueLang: false }), dictionary({ uniqueLang: true })))
+		expect(narrowsDictionary(dictionary(string(), { uniqueLang: false }), dictionary(string(), { uniqueLang: true })))
 			.toContainEqual(expect.stringContaining("{uniqueLang}"));
 
 	});
@@ -208,74 +206,99 @@ describe("mergeDictionary", () => {
 
 		it("preserves kind as 'dictionary'", async () => {
 
-			expect(mergeDictionary(dictionary(), dictionary()).kind).toBe("dictionary");
+			expect(mergeDictionary(dictionary(string()), dictionary(string())).kind).toBe("dictionary");
 
 		});
 
 	});
 
-	describe("minLength", () => {
+	describe("content minLength", () => {
 
 		it("inherits source minLength when target has none", async () => {
 
-			expect(mergeDictionary(dictionary(), dictionary({ minLength: 5 })).minLength).toBe(5);
+			expect(mergeDictionary(dictionary(string()), dictionary(string({ minLength: 5 }))).content.minLength).toBe(5);
 
 		});
 
 		it("keeps target minLength when source has none", async () => {
 
-			expect(mergeDictionary(dictionary({ minLength: 5 }), dictionary()).minLength).toBe(5);
+			expect(mergeDictionary(dictionary(string({ minLength: 5 })), dictionary(string())).content.minLength).toBe(5);
 
 		});
 
 		it("keeps the tighter target minLength", async () => {
 
 			expect(mergeDictionary(
-				dictionary({ minLength: 10 }),
-				dictionary({ minLength: 5 })
-			).minLength).toBe(10);
+				dictionary(string({ minLength: 10 })),
+				dictionary(string({ minLength: 5 }))
+			).content.minLength).toBe(10);
 
 		});
 
 		it("rejects a widened target minLength", async () => {
 
 			expect(() => mergeDictionary(
-				dictionary({ minLength: 3 }),
-				dictionary({ minLength: 5 })
+				dictionary(string({ minLength: 3 })),
+				dictionary(string({ minLength: 5 }))
 			)).toThrow(RangeError);
 
 		});
 
 	});
 
-	describe("maxLength", () => {
+	describe("content maxLength", () => {
 
 		it("inherits source maxLength when target has none", async () => {
 
-			expect(mergeDictionary(dictionary(), dictionary({ maxLength: 100 })).maxLength).toBe(100);
+			expect(mergeDictionary(dictionary(string()), dictionary(string({ maxLength: 100 }))).content.maxLength).toBe(100);
 
 		});
 
 		it("keeps target maxLength when source has none", async () => {
 
-			expect(mergeDictionary(dictionary({ maxLength: 100 }), dictionary()).maxLength).toBe(100);
+			expect(mergeDictionary(dictionary(string({ maxLength: 100 })), dictionary(string())).content.maxLength).toBe(100);
 
 		});
 
 		it("keeps the tighter target maxLength", async () => {
 
 			expect(mergeDictionary(
-				dictionary({ maxLength: 50 }),
-				dictionary({ maxLength: 100 })
-			).maxLength).toBe(50);
+				dictionary(string({ maxLength: 50 })),
+				dictionary(string({ maxLength: 100 }))
+			).content.maxLength).toBe(50);
 
 		});
 
 		it("rejects a widened target maxLength", async () => {
 
 			expect(() => mergeDictionary(
-				dictionary({ maxLength: 200 }),
-				dictionary({ maxLength: 100 })
+				dictionary(string({ maxLength: 200 })),
+				dictionary(string({ maxLength: 100 }))
+			)).toThrow(RangeError);
+
+		});
+
+	});
+
+	describe("content pattern", () => {
+
+		it("inherits source pattern when target has none", async () => {
+
+			expect(mergeDictionary(dictionary(string()), dictionary(text())).content.pattern).toBe(text().pattern);
+
+		});
+
+		it("keeps target pattern when source has none", async () => {
+
+			expect(mergeDictionary(dictionary(text()), dictionary(string())).content.pattern).toBe(text().pattern);
+
+		});
+
+		it("rejects a mismatched target pattern", async () => {
+
+			expect(() => mergeDictionary(
+				dictionary(string({ pattern: /^\w+$/ })),
+				dictionary(text())
 			)).toThrow(RangeError);
 
 		});
@@ -286,14 +309,14 @@ describe("mergeDictionary", () => {
 
 		it("inherits source languageIn when target has none", async () => {
 
-			expect(mergeDictionary(dictionary(), dictionary({ languageIn: ["en", "fr"] })).languageIn)
+			expect(mergeDictionary(dictionary(string()), dictionary(string(), { languageIn: ["en", "fr"] })).languageIn)
 				.toEqual(["en", "fr"]);
 
 		});
 
 		it("keeps target languageIn when source has none", async () => {
 
-			expect(mergeDictionary(dictionary({ languageIn: ["en", "fr"] }), dictionary()).languageIn)
+			expect(mergeDictionary(dictionary(string(), { languageIn: ["en", "fr"] }), dictionary(string())).languageIn)
 				.toEqual(["en", "fr"]);
 
 		});
@@ -301,8 +324,8 @@ describe("mergeDictionary", () => {
 		it("keeps a target languageIn narrowing source", async () => {
 
 			expect(mergeDictionary(
-				dictionary({ languageIn: ["en", "de"] }),
-				dictionary({ languageIn: ["en", "fr", "de"] })
+				dictionary(string(), { languageIn: ["en", "de"] }),
+				dictionary(string(), { languageIn: ["en", "fr", "de"] })
 			).languageIn).toEqual(["en", "de"]);
 
 		});
@@ -310,8 +333,8 @@ describe("mergeDictionary", () => {
 		it("rejects a target languageIn widening source", async () => {
 
 			expect(() => mergeDictionary(
-				dictionary({ languageIn: ["en", "fr", "de"] }),
-				dictionary({ languageIn: ["en", "de", "it"] })
+				dictionary(string(), { languageIn: ["en", "fr", "de"] }),
+				dictionary(string(), { languageIn: ["en", "de", "it"] })
 			)).toThrow(RangeError);
 
 		});
@@ -319,8 +342,8 @@ describe("mergeDictionary", () => {
 		it("rejects disjoint sets", async () => {
 
 			expect(() => mergeDictionary(
-				dictionary({ languageIn: ["en"] }),
-				dictionary({ languageIn: ["fr"] })
+				dictionary(string(), { languageIn: ["en"] }),
+				dictionary(string(), { languageIn: ["fr"] })
 			)).toThrow(RangeError);
 
 		});
@@ -331,14 +354,14 @@ describe("mergeDictionary", () => {
 
 		it("inherits source hasLanguage when target has none", async () => {
 
-			expect(mergeDictionary(dictionary(), dictionary({ hasLanguage: ["en"] })).hasLanguage)
+			expect(mergeDictionary(dictionary(string()), dictionary(string(), { hasLanguage: ["en"] })).hasLanguage)
 				.toEqual(["en"]);
 
 		});
 
 		it("keeps target hasLanguage when source has none", async () => {
 
-			expect(mergeDictionary(dictionary({ hasLanguage: ["en"] }), dictionary()).hasLanguage)
+			expect(mergeDictionary(dictionary(string(), { hasLanguage: ["en"] }), dictionary(string())).hasLanguage)
 				.toEqual(["en"]);
 
 		});
@@ -346,8 +369,8 @@ describe("mergeDictionary", () => {
 		it("keeps a target hasLanguage adding to source", async () => {
 
 			expect(mergeDictionary(
-				dictionary({ hasLanguage: ["en", "fr"] }),
-				dictionary({ hasLanguage: ["en"] })
+				dictionary(string(), { hasLanguage: ["en", "fr"] }),
+				dictionary(string(), { hasLanguage: ["en"] })
 			).hasLanguage).toEqual(["en", "fr"]);
 
 		});
@@ -355,8 +378,8 @@ describe("mergeDictionary", () => {
 		it("rejects a target hasLanguage dropping source ranges", async () => {
 
 			expect(() => mergeDictionary(
-				dictionary({ hasLanguage: ["fr"] }),
-				dictionary({ hasLanguage: ["en"] })
+				dictionary(string(), { hasLanguage: ["fr"] }),
+				dictionary(string(), { hasLanguage: ["en"] })
 			)).toThrow(RangeError);
 
 		});
@@ -367,21 +390,21 @@ describe("mergeDictionary", () => {
 
 		it("inherits a unique-tagged parent when the child omits it", async () => {
 
-			expect(mergeDictionary(dictionary(), dictionary({ uniqueLang: true })).uniqueLang).toBe(true);
+			expect(mergeDictionary(dictionary(string()), dictionary(string(), { uniqueLang: true })).uniqueLang).toBe(true);
 
 		});
 
 		it("keeps the child arity when the parent omits it", async () => {
 
-			expect(mergeDictionary(dictionary({ uniqueLang: true }), dictionary()).uniqueLang).toBe(true);
+			expect(mergeDictionary(dictionary(string(), { uniqueLang: true }), dictionary(string())).uniqueLang).toBe(true);
 
 		});
 
 		it("rejects a child that drops a unique-tagged parent", async () => {
 
 			expect(() => mergeDictionary(
-				dictionary({ uniqueLang: false }),
-				dictionary({ uniqueLang: true })
+				dictionary(string(), { uniqueLang: false }),
+				dictionary(string(), { uniqueLang: true })
 			)).toThrow(RangeError);
 
 		});
@@ -390,29 +413,29 @@ describe("mergeDictionary", () => {
 
 	describe("post-merge validation", () => {
 
-		it("rejects merged minLength > merged maxLength", async () => {
+		it("rejects merged content minLength > merged content maxLength", async () => {
 
 			expect(() => mergeDictionary(
-				dictionary({ minLength: 10 }),
-				dictionary({ maxLength: 5 })
+				dictionary(string({ minLength: 10 })),
+				dictionary(string({ maxLength: 5 }))
 			)).toThrow(RangeError);
 
 		});
 
-		it("accepts merged minLength equal to merged maxLength", async () => {
+		it("accepts merged content minLength equal to merged content maxLength", async () => {
 
-			const merged = mergeDictionary(dictionary({ minLength: 5 }), dictionary({ maxLength: 5 }));
+			const merged = mergeDictionary(dictionary(string({ minLength: 5 })), dictionary(string({ maxLength: 5 })));
 
-			expect(merged.minLength).toBe(5);
-			expect(merged.maxLength).toBe(5);
+			expect(merged.content.minLength).toBe(5);
+			expect(merged.content.maxLength).toBe(5);
 
 		});
 
 		it("rejects merged hasLanguage no merged languageIn range could match", async () => {
 
 			expect(() => mergeDictionary(
-				dictionary({ hasLanguage: ["en"] }),
-				dictionary({ languageIn: ["fr"] })
+				dictionary(string(), { hasLanguage: ["en"] }),
+				dictionary(string(), { languageIn: ["fr"] })
 			)).toThrow(RangeError);
 
 		});

@@ -53,6 +53,7 @@ import type { DictionaryShape } from "../dictionary/index.js";
 import { eager, effective, type Range, type Shape } from "../value/index.js";
 import { match, type Scope, validateShape } from "../value/validator.js";
 import type { ReferenceShape } from "../reference/index.js";
+import { validateText } from "../string/validator.js";
 import type { Property, ResourceShape } from "./index.js";
 import { getModelBranches, getShapeBranches } from "../union/index.js";
 import { checkBound, checkOption, isTemplateModel } from "../union/validator.js";
@@ -1156,29 +1157,21 @@ export function validateResult(values: readonly unknown[], {
 	/**
 	 * Validates the text a localised member came back with, where the atomic placeholder asked for it.
 	 *
-	 * Holds the text to the lengths the shape bounds; the language constraint is keyed on the tags it was negotiated
-	 * from, which it comes back without. Where a tag stacks several strings the text comes back as the array of them,
-	 * whose length is what that tag carried rather than what the member's bounds count, the map it stands for being
-	 * held apart from those values too.
+	 * Holds the text to the content shape, just as the stored text was held when it was submitted. The language
+	 * constraint is keyed on the tags the text was negotiated from, and the text comes back without them. Where a tag
+	 * stacks several strings, the text comes back as the array of them. The length of that array is what the tag
+	 * carried rather than what the member's bounds count, and the map it stands for is kept apart from those values.
 	 */
 	function text(value: unknown, shape: DictionaryShape): Optional<Trace> {
 
-		const { minLength, maxLength } = shape;
-
-		const bounded = (content: string) => all(
-			(minLength !== undefined && content.length < minLength)
-			&& fail([`{minLength} expected string length >= <${minLength}>`]),
-
-			(maxLength !== undefined && content.length > maxLength)
-			&& fail([`{maxLength} expected string length <= <${maxLength}>`])
-		)(undefined);
+		const content = validateText(shape.content);
 
 		return shape.uniqueLang === true
 
-			? isString(value) ? bounded(value) : ["{kind} expected the negotiated text"]
+			? isString(value) ? content(value) : ["{kind} expected the negotiated text"]
 
 			: !isArray<string>(value, isString) ? ["{kind} expected an array of the negotiated text"]
-				: array(bounded)(value);
+				: array(content)(value);
 
 	}
 

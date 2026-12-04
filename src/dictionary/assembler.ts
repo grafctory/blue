@@ -29,6 +29,8 @@ import { type Optional } from "@grafctory/core";
 import { type TagRange } from "@grafctory/core/language";
 import { immutable } from "@grafctory/core/values";
 import { all, test, type Trace } from "@grafctory/core/trace";
+import { mergeString, narrowsString } from "../string/assembler.js";
+import type { StringShape } from "../string/index.js";
 import { reject } from "../value/assembler.js";
 import { type DictionaryConstraints, type DictionaryShape } from "./index.js";
 
@@ -41,13 +43,17 @@ import { type DictionaryConstraints, type DictionaryShape } from "./index.js";
  *
  * @typeParam U The per-tag arity the shape states, as stated by the signature of the calling factory
  *
+ * @param content The shape every string is held to
  * @param constraints The stated shape {@link DictionaryConstraints constraints}
  *
  * @returns An immutable shape admitting the language maps the constraints bound
  *
  * @throws {@link @grafctory/core!TraceError | TraceError} Where the stated constraints contradict one another
  */
-export function assemble<U extends undefined | boolean>(constraints: DictionaryConstraints): DictionaryShape & {
+export function assemble<U extends undefined | boolean>(
+	content: StringShape<string, undefined>,
+	constraints: DictionaryConstraints
+): DictionaryShape & {
 	readonly uniqueLang: U
 } {
 
@@ -55,7 +61,9 @@ export function assemble<U extends undefined | boolean>(constraints: DictionaryC
 
 		kind: "dictionary",
 
-		...constraints
+		...constraints,
+
+		content
 
 	}) as DictionaryShape & { readonly uniqueLang: U }; // ;(cast) the factory signature fixes the stated arity
 
@@ -80,25 +88,16 @@ export function assemble<U extends undefined | boolean>(constraints: DictionaryC
  */
 export function checkDictionary(constraints: DictionaryConstraints): Optional<Trace> {
 
-	return all<DictionaryConstraints>(
-		test(({ minLength, maxLength }) => {
+	return test<DictionaryConstraints>(({ languageIn: accepted = [], hasLanguage: required = [] }) => {
 
-			return minLength === undefined || maxLength === undefined || minLength <= maxLength || [
-				`{minLength/maxLength} inconsistent bounds <${minLength}> > <${maxLength}>`
-			];
+		const unmatched = accepted.length === 0 ? []
+			: required.filter(range => !accepted.some(admitted => overlaps(range, admitted)));
 
-		}),
-		test(({ languageIn: accepted = [], hasLanguage: required = [] }) => {
+		return unmatched.length === 0 || [
+			`{hasLanguage/languageIn} required ranges <${unmatched}> not matched by any accepted range`
+		];
 
-			const unmatched = accepted.length === 0 ? []
-				: required.filter(range => !accepted.some(admitted => overlaps(range, admitted)));
-
-			return unmatched.length === 0 || [
-				`{hasLanguage/languageIn} required ranges <${unmatched}> not matched by any accepted range`
-			];
-
-		})
-	)(constraints);
+	})(constraints);
 
 }
 
@@ -106,9 +105,9 @@ export function checkDictionary(constraints: DictionaryConstraints): Optional<Tr
  * Tells whether a dictionary shape narrows an inherited one.
  *
  * Tests the override relation without building the merged shape, so that an incompatible extension is told apart from
- * a legitimate refinement before either is committed to: a shape narrows the inherited one where it leaves neither
- * length bound wider, adds no language range the inherited shape omits, drops no required one, keeps its per-tag
- * arity, and yields a consistent set of merged constraints, so that the merged shape still admits some value.
+ * a legitimate refinement before either is committed to. A shape narrows the inherited one if its content narrows the
+ * inherited content under the string rules, it adds no language range the inherited shape omits, it drops no required
+ * range, and it keeps its per-tag arity. The merged shape must also admit some value.
  *
  * @param target The overriding shape
  * @param source The inherited shape
@@ -125,8 +124,8 @@ export function narrowsDictionary(target: DictionaryShape, source: DictionarySha
  * Merges a dictionary shape with an inherited one.
  *
  * Yields the single shape an extending member is validated against, combining the inherited constraints with the
- * overriding ones: length bounds accumulate, the accepted language ranges intersect, the required ones add up, and
- * `uniqueLang` carries through from whichever shape states it, so that an arity the parent fixes is never lost.
+ * overriding ones. The content shapes merge under the string rules, the accepted language ranges intersect, and the
+ * required ones add up. Whichever shape states `uniqueLang` passes it on, so an arity the parent fixes is never lost.
  *
  * @param target The overriding shape
  * @param source The inherited shape
@@ -145,7 +144,9 @@ export function mergeDictionary(target: DictionaryShape, source: DictionaryShape
 
 		kind: "dictionary",
 
-		...merged
+		...merged,
+
+		content: mergeString(target.content, source.content)
 
 	});
 
@@ -175,24 +176,10 @@ function narrows(target: DictionaryShape, source: DictionaryShape, merged: Dicti
 			];
 
 		}),
-		test(({ minLength }) => {
-
-			return minLength === undefined || source.minLength === undefined || minLength >= source.minLength || [
-				`{minLength} widened limit <${minLength}> beyond <${source.minLength}>`
-			];
-
-		}),
-		test(({ maxLength }) => {
-
-			return maxLength === undefined || source.maxLength === undefined || maxLength <= source.maxLength || [
-				`{maxLength} widened limit <${maxLength}> beyond <${source.maxLength}>`
-			];
-
-		}),
 		test(({ languageIn }) => {
 
 			// a range the parent omits would be intersected away, leaving the state wider than the shape admits,
-			// so a widened set is rejected outright as with the bounds
+			// so a widened set is rejected outright
 
 			const unexpected = languageIn === undefined || accepted === undefined ? []
 				: languageIn.filter(v => !accepted.includes(v));
@@ -211,6 +198,7 @@ function narrows(target: DictionaryShape, source: DictionaryShape, merged: Dicti
 			];
 
 		}),
+		() => narrowsString(target.content, source.content),
 		() => checkDictionary(merged) // post-merge constraint consistency
 	)(target);
 
@@ -233,11 +221,6 @@ function merge(target: DictionaryShape, source: DictionaryShape): DictionaryCons
 		// conjunctive: uniqueLang — added but never dropped
 
 		uniqueLang: target.uniqueLang ?? source.uniqueLang,
-
-		// conjunctive: lengths — the tighter bound
-
-		minLength: target.minLength ?? source.minLength,
-		maxLength: target.maxLength ?? source.maxLength,
 
 		// conjunctive: languageIn — intersection
 

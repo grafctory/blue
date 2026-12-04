@@ -23,6 +23,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   depth `0`, and a path costs one level less than before ([#46](https://github.com/grafctory/blue/issues/46))
 - **Breaking**: Replace the `plain` option of template validation with `stats`, which admits the aggregate transforms
   that `plain` used to refuse ([#46](https://github.com/grafctory/blue/issues/46))
+- **Breaking**: Hold localised text to a content string shape, so `dictionary(text())` or `dictionary(markdown())`
+  applies the lexical rules of plain text members to every language; `dictionary()` now takes the content shape as its
+  first argument, and `minLength` / `maxLength` move from the dictionary constraints to that shape
+  ([#39](https://github.com/grafctory/blue/issues/39))
+- **Breaking**: Leave `text()` and `markdown()` shapes without a stated datatype, so they may serve as localised
+  content ([#39](https://github.com/grafctory/blue/issues/39))
+- Report length violations of coalesced localised text under the `{length}` facet rather than `{minLength}` /
+  `{maxLength}` ([#39](https://github.com/grafctory/blue/issues/39))
 
 ## [0.16.0](https://github.com/grafctory/blue/compare/v0.15.1...v0.16.0) - 2026-11-26
 

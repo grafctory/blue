@@ -330,7 +330,7 @@ describe("schema", () => {
 
 		it("rejects localised value ranges", async () => {
 
-			expect(() => schema(resource({ label: required(dictionary) }))).toThrow(RangeError);
+			expect(() => schema(resource({ label: required(() => dictionary(string())) }))).toThrow(RangeError);
 
 		});
 
@@ -1427,7 +1427,7 @@ describe("validate", () => {
 
 		it("leaves a localised value alone, which nothing pages", async () => {
 
-			const shape = resource({ label: optional(dictionary({ uniqueLang: true })) });
+			const shape = resource({ label: optional(dictionary(string(), { uniqueLang: true })) });
 
 			expect(value(validate({ label: { en: {} } }, { shape, model: true, limit: 10 })))
 				.toEqual({ label: { en: {} } });
@@ -1455,7 +1455,7 @@ describe("enforce", () => {
 		name: required(string()),
 		size: optional(integer()),
 		tags: multiple(string()),
-		label: optional(dictionary({ uniqueLang: true })),
+		label: optional(dictionary(string(), { uniqueLang: true })),
 		vendor: optional(reference(Vendor)),
 		vendors: multiple(reference(Vendor))
 	});
@@ -1549,7 +1549,7 @@ describe("enforce", () => {
 
 		it("leaves a localised member alone however many maps it admits", async () => {
 
-			const shape = resource({ labels: multiple(dictionary({ uniqueLang: true })) });
+			const shape = resource({ labels: multiple(dictionary(string(), { uniqueLang: true })) });
 
 			expect(enforce({ labels: { en: {} } }, shape, { limit })).toEqual({ labels: { en: {} } });
 

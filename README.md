@@ -88,7 +88,7 @@ Schemas describe the expected structure of a resource using shape factories:
 import { union } from "@grafctory/blue/union";
 import { boolean } from "@grafctory/blue/boolean";
 import { number } from "@grafctory/blue/number";
-import { string, url } from "@grafctory/blue/string";
+import { markdown, string, text, url } from "@grafctory/blue/string";
 import { dictionary } from "@grafctory/blue/dictionary";
 import { reference } from "@grafctory/blue/reference";
 import { id, multiple, optional, required, resource, type } from "@grafctory/blue/resource";
@@ -103,8 +103,8 @@ function Thing() {
 
 function Product() {
 	return resource(Thing, {
-		name: required(dictionary()),
-		description: optional(dictionary()),
+		name: required(dictionary(text())),
+		description: optional(dictionary(markdown())),
 		price: required(number({ minInclusive: 0 })),
 		inStock: required(boolean()),
 		tags: multiple(string()),
@@ -148,6 +148,9 @@ many values are expected and determining the inferred TypeScript type:
 An upper bound of 1 yields the bare value and any other an array, non-empty where at least one value is required.
 `property()` follows the same rules, so bounds beyond the four named cardinalities are typed exactly as their
 counterparts are.
+
+A `dictionary()` range describes text stated in several languages. Its first argument is the string shape every entry
+is held to, such as `text()` for single-line names or `markdown()` for formatted descriptions.
 
 A `dictionary()` range stands apart: a localised property carries its language map whole, never in an array, so it is
 typed as the bare map at every cardinality. Where a dictionary sits in a union beside other branches, the property is

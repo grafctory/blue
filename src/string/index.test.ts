@@ -201,9 +201,9 @@ describe("factories", () => {
 
 		});
 
-		it("sets the xsd:string datatype", async () => {
+		it("states no datatype", async () => {
 
-			expect(text().datatype).toBe(xsd.string);
+			expect(text().datatype).toBeUndefined();
 
 		});
 
@@ -244,9 +244,9 @@ describe("factories", () => {
 
 		});
 
-		it("sets the xsd:string datatype", async () => {
+		it("states no datatype", async () => {
 
-			expect(markdown().datatype).toBe(xsd.string);
+			expect(markdown().datatype).toBeUndefined();
 
 		});
 

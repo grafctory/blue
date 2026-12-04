@@ -23,6 +23,9 @@
  * {@link string} factory bounds a shape by length, lexical and enumeration constraints; the format factories fix the
  * datatype and lexical pattern of a particular format.
  *
+ * A shape stating no datatype, as built by {@link string}, {@link text} or {@link markdown}, also describes localised
+ * text. Passed to the {@link dictionary!dictionary | dictionary} factory, it sets the rules for every entry of a map.
+ *
  * > [!IMPORTANT]
  * > Contradictory constraints are rejected as the shape is built, so a shape that exists admits at least one value:
  * > stating `minLength` above `maxLength` throws a {@link @grafctory/core!TraceError | TraceError}.
@@ -145,7 +148,7 @@
  *     Datatypes}
  */
 
-import { isString } from "@grafctory/core";
+import { isString, type Optional } from "@grafctory/core";
 import { xsd } from "@grafctory/core/datatype";
 import { TagPattern } from "@grafctory/core/language";
 import type { Variant } from "@grafctory/core/resource";
@@ -246,12 +249,15 @@ const TimeFrag = `(?:${HourFrag}:${MinuteFrag}:${SecondFrag}|${EndOfDayFrag})`;
  *
  * @typeParam V The values the shape admits, narrowed to the enumerated ones where it states an
  *     {@link StringValueConstraints.in | enumeration} and the whole textual domain otherwise
+ * @typeParam D The datatype the shape states, `undefined` where it is known to state none, so that such a shape
+ *     qualifies as {@link dictionary!dictionary | localised content}
  *
  * @see {@link https://www.w3.org/TR/xmlschema-2/#string XSD 1.0 Part 2: Datatypes § 3.2.1 string}
  */
 export type StringShape<
-	V extends string = string
-> = StringConstraints<V, string> & {
+	V extends string = string,
+	D extends Optional<Reference> = Optional<Reference>
+> = StringConstraints<V, string, D> & {
 
 	/**
 	 * Discriminator identifying this as a string shape.
@@ -272,16 +278,19 @@ export type StringShape<
  * @typeParam V The values the enumeration admits
  * @typeParam P The form a pattern takes: a regular expression or its source where one is stated, the source alone on a
  *     {@link StringShape | built shape}
+ * @typeParam D The datatype stated, `undefined` where it is known to be left unstated
  */
 export type StringConstraints<
 	V extends string = string,
-	P extends string | RegExp = string | RegExp
+	P extends string | RegExp = string | RegExp,
+	D extends Optional<Reference> = Optional<Reference>
 > = StringLengthConstraints & StringValueConstraints<V> & {
 
 	/**
 	 * RDF datatype IRI for the textual literal.
 	 *
-	 * States the RDF datatype of validated JSON values, which carry none of their own.
+	 * States the RDF datatype of validated JSON values, which carry none of their own. A shape stating a datatype has
+	 * no localised form, so the type checker refuses it as the content of a {@link dictionary!dictionary | dictionary}.
 	 *
 	 * **Inheritance** — must be strictly equal when both parent and child define it; otherwise the single defined value
 	 * carries through. A mismatch is reported as an error.
@@ -290,7 +299,7 @@ export type StringConstraints<
 	 *
 	 * @see {@link https://www.w3.org/TR/shacl/#DatatypeConstraintComponent SHACL § 4.1.2 sh:datatype}
 	 */
-	readonly datatype?: Reference;
+	readonly datatype?: D;
 
 	/**
 	 * Regular expression pattern that values must match.
@@ -398,14 +407,20 @@ export type StringValueConstraints<V extends string = string> = {
  * Contradictory constraints are rejected as the shape is built, so a shape that exists admits at least one value.
  *
  * @typeParam C The stated constraints
+ * @typeParam D The stated datatype, `undefined` where the constraints have no datatype to state
  *
  * @param constraints Optional shape {@link StringConstraints constraints}
  *
- * @returns An immutable shape admitting the strings the constraints bound, narrowed to the values they enumerate
+ * @returns An immutable shape admitting the strings the constraints bound, narrowed to the values they enumerate and
+ *     typed with the datatype they state. A shape stating no datatype also qualifies as the content of a
+ *     {@link dictionary!dictionary | dictionary}, which holds localised text to the same rules as a plain value
  *
  * @throws {@link @grafctory/core!TraceError | TraceError} Where the stated constraints contradict one another
  */
-export function string<const C extends StringConstraints = {}>(constraints?: C): StringShape<Legal<C, string>>;
+export function string<
+	const C extends StringConstraints = {},
+	D extends Optional<Reference> = undefined
+>(constraints?: C & { readonly datatype?: D }): StringShape<Legal<C, string>, D>;
 
 /**
  * Creates a string shape admitting an enumerated set of values.
@@ -417,9 +432,9 @@ export function string<const C extends StringConstraints = {}>(constraints?: C):
  *
  * @param values The admitted values
  *
- * @returns An immutable shape admitting `values` alone
+ * @returns An immutable shape admitting `values` alone, stating no datatype
  */
-export function string<const V extends readonly string[]>(...values: V): StringShape<V[number]>;
+export function string<const V extends readonly string[]>(...values: V): StringShape<V[number], undefined>;
 
 /**
  * Creates a string shape.
@@ -438,10 +453,13 @@ export function string(...args: readonly (string | StringConstraints)[]): String
 /**
  * Creates a shape for single-line plain text values.
  *
- * Fixes the datatype to `xsd:string` and admits space-normalised single-line content: at least one non-whitespace
- * character, no line breaks or tabs, no leading or trailing whitespace, and single spaces between words. Reach for it
- * for labels, names and other short unformatted values that must survive rendering in any layout; reach for
- * {@link markdown} where the content carries formatting or spans multiple lines.
+ * Admits space-normalised single-line content: at least one non-whitespace character, no line breaks or tabs, no
+ * leading or trailing whitespace, and single spaces between words. Reach for it for labels, names and other short
+ * unformatted values that must survive rendering in any layout; reach for {@link markdown} where the content carries
+ * formatting or spans multiple lines.
+ *
+ * States no datatype, so values are typed `xsd:string`. The shape may also serve as the content of a
+ * {@link dictionary!dictionary | dictionary}, which holds every localised entry to the same rules as a plain value.
  *
  * @param constraints Optional {@link StringLengthConstraints length bounds}
  *
@@ -449,11 +467,10 @@ export function string(...args: readonly (string | StringConstraints)[]): String
  *
  * @throws {@link @grafctory/core!TraceError | TraceError} Where the stated constraints contradict one another
  */
-export function text(constraints?: StringLengthConstraints): StringShape {
+export function text(constraints?: StringLengthConstraints): StringShape<string, undefined> {
 
-	return assemble({
+	return string({
 
-		datatype: xsd.string,
 		pattern: /^\S+(?: \S+)*$/,
 
 		...constraints
@@ -465,11 +482,13 @@ export function text(constraints?: StringLengthConstraints): StringShape {
 /**
  * Creates a shape for Markdown text values.
  *
- * Fixes the datatype to `xsd:string` and admits any string within the stated length bounds. Whitespace carries meaning
- * throughout Markdown, from indentation and blank lines to the trailing spaces that encode a hard break, so no lexical
- * constraint is imposed and authored content survives ingestion verbatim. Reach for it for descriptions, abstracts and
- * other long-form values whose formatting is meaningful; reach for {@link text} where the content must stay a single
- * unformatted line.
+ * Admits any string within the stated length bounds. Whitespace carries meaning throughout Markdown, from indentation
+ * and blank lines to the trailing spaces that encode a hard break, so no lexical constraint is imposed and authored
+ * content survives ingestion verbatim. Reach for it for descriptions, abstracts and other long-form values whose
+ * formatting is meaningful; reach for {@link text} where the content must stay a single unformatted line.
+ *
+ * States no datatype, so values are typed `xsd:string`. The shape may also serve as the content of a
+ * {@link dictionary!dictionary | dictionary}, which holds every localised entry to the same rules as a plain value.
  *
  * @param constraints Optional {@link StringLengthConstraints length bounds}
  *
@@ -479,15 +498,9 @@ export function text(constraints?: StringLengthConstraints): StringShape {
  *
  * @see {@link https://commonmark.org/ CommonMark Spec}
  */
-export function markdown(constraints?: StringLengthConstraints): StringShape {
+export function markdown(constraints?: StringLengthConstraints): StringShape<string, undefined> {
 
-	return assemble({
-
-		datatype: xsd.string,
-
-		...constraints
-
-	});
+	return string(constraints);
 
 }
 

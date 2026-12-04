@@ -27,6 +27,7 @@
 import { isRegExp, type Optional } from "@grafctory/core";
 import { immutable } from "@grafctory/core/values";
 import { all, test, type Trace } from "@grafctory/core/trace";
+import type { Reference } from "@grafctory/qest/state";
 import { checkDomain, intersect, narrowsDatatype, narrowsDomain, reject, unite } from "../value/assembler.js";
 import { type StringConstraints, type StringShape } from "./index.js";
 
@@ -143,6 +144,8 @@ export function narrowsString(target: StringShape, source: StringShape): Optiona
  * overriding ones: length bounds and `hasValue` requirements accumulate, the admitted values intersect, and `datatype`
  * and `pattern` carry through from whichever shape states them.
  *
+ * @typeParam D The datatype both shapes state, `undefined` where neither states one
+ *
  * @param target The overriding shape
  * @param source The inherited shape
  *
@@ -150,7 +153,10 @@ export function narrowsString(target: StringShape, source: StringShape): Optiona
  *
  * @throws {@link @grafctory/core!TraceError | TraceError} Where `target` doesn't narrow `source`
  */
-export function mergeString(target: StringShape, source: StringShape): StringShape {
+export function mergeString<D extends Optional<Reference>>(
+	target: StringShape<string, D>,
+	source: StringShape<string, D>
+): StringShape<string, D> {
 
 	reject("incompatible string shape override", narrowsString(target, source));
 
@@ -175,7 +181,10 @@ export function mergeString(target: StringShape, source: StringShape): StringSha
  *
  * @returns The merged constraints, as they stand before they are checked for consistency
  */
-function merge(target: StringShape, source: StringShape): Omit<StringShape, "kind"> {
+function merge<D extends Optional<Reference>>(
+	target: StringShape<string, D>,
+	source: StringShape<string, D>
+): Omit<StringShape<string, D>, "kind"> {
 
 	return {
 

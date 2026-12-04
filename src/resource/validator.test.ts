@@ -22,7 +22,7 @@ import { boolean } from "../boolean/index.js";
 import { dictionary } from "../dictionary/index.js";
 import { integer, number } from "../number/index.js";
 import { reference } from "../reference/index.js";
-import { date, string } from "../string/index.js";
+import { date, string, text } from "../string/index.js";
 import { union } from "../union/index.js";
 import {
 	id,
@@ -272,7 +272,7 @@ describe("validateResource", () => {
 			["a single number", { size: optional(number()) }, "size"],
 			["a single boolean", { listed: optional(boolean()) }, "listed"],
 			["a link", { vendor: optional(reference(Target)) }, "vendor"],
-			["a localised value", { label: optional(dictionary()) }, "label"],
+			["a localised value", { label: optional(dictionary(string())) }, "label"],
 			["a set of strings", { tags: multiple(string()) }, "tags"]
 		])("reads nothing stated as absent on %s", async (_label, members, name) => {
 
@@ -285,7 +285,7 @@ describe("validateResource", () => {
 			["a single number", { size: optional(number()) }, "size"],
 			["a single boolean", { listed: optional(boolean()) }, "listed"],
 			["a link", { vendor: optional(reference(Target)) }, "vendor"],
-			["a localised value", { label: optional(dictionary()) }, "label"],
+			["a localised value", { label: optional(dictionary(string())) }, "label"],
 			["a set of strings", { tags: multiple(string()) }, "tags"]
 		])("reads an empty set as absent on %s", async (_label, members, name) => {
 
@@ -314,7 +314,7 @@ describe("validateResource", () => {
 
 		it("reads an empty record as absent on a localised member", async () => {
 
-			expect(validateResource([{ label: {} }], resource({ label: optional(dictionary()) })))
+			expect(validateResource([{ label: {} }], resource({ label: optional(dictionary(string())) })))
 				.toBeUndefined();
 
 		});
@@ -333,7 +333,7 @@ describe("validateResource", () => {
 
 		it("reads a localised value carrying no content as absent", async () => {
 
-			const shape = resource({ label: optional(dictionary()) });
+			const shape = resource({ label: optional(dictionary(string())) });
 
 			expect(validateResource([{ label: { und: [] } }], shape)).toBeUndefined();
 			expect(validateResource([{ label: { en: [], fr: [] } }], shape)).toBeUndefined();
@@ -342,7 +342,7 @@ describe("validateResource", () => {
 
 		it("holds a required localised member carrying no content to its lower bound", async () => {
 
-			const shape = resource({ label: required(dictionary()) });
+			const shape = resource({ label: required(dictionary(string())) });
 
 			expect(JSON.stringify(at(validateResource([{ label: {} }], shape), "0", "label")))
 				.toContain("{minCount}");
@@ -354,7 +354,7 @@ describe("validateResource", () => {
 
 		it("reads a localised value carrying no content as absent under required languages", async () => {
 
-			const shape = resource({ label: optional(dictionary({ hasLanguage: ["en"] })) });
+			const shape = resource({ label: optional(dictionary(string(), { hasLanguage: ["en"] })) });
 
 			expect(validateResource([{}], shape)).toBeUndefined();
 			expect(validateResource([{ label: {} }], shape)).toBeUndefined();
@@ -364,7 +364,7 @@ describe("validateResource", () => {
 
 		it("holds a localised value carrying content to its required languages", async () => {
 
-			const shape = resource({ label: optional(dictionary({ hasLanguage: ["en"] })) });
+			const shape = resource({ label: optional(dictionary(string(), { hasLanguage: ["en"] })) });
 
 			expect(validateResource([{ label: { en: ["hello"] } }], shape)).toBeUndefined();
 			expect(at(validateResource([{ label: { fr: ["bonjour"] } }], shape), "0", "label")).toBeDefined();
@@ -373,7 +373,7 @@ describe("validateResource", () => {
 
 		it("reports a unique-tagged localised value stating nothing under a tag as an array", async () => {
 
-			const shape = resource({ label: optional(dictionary({ uniqueLang: true })) });
+			const shape = resource({ label: optional(dictionary(string(), { uniqueLang: true })) });
 
 			expect(validateResource([{ label: { und: [] } }], shape)).toBeDefined();
 			expect(validateResource([{ label: {} }], shape)).toBeUndefined();
@@ -382,7 +382,7 @@ describe("validateResource", () => {
 
 		it("admits a localised value carrying content under some tags alone", async () => {
 
-			const shape = resource({ label: optional(dictionary()) });
+			const shape = resource({ label: optional(dictionary(string())) });
 
 			expect(validateResource([{ label: { en: [], fr: ["bonjour"] } }], shape)).toBeUndefined();
 
@@ -453,7 +453,7 @@ describe("validateResource", () => {
 
 		it("admits a single map where a single value is admitted", async () => {
 
-			const shape = resource({ label: required(dictionary({ uniqueLang: true })) });
+			const shape = resource({ label: required(dictionary(string(), { uniqueLang: true })) });
 
 			expect(validateResource([{ label: { en: "Widget" } }], shape)).toBeUndefined();
 
@@ -461,7 +461,7 @@ describe("validateResource", () => {
 
 		it("reports an array where a single value is admitted", async () => {
 
-			const shape = resource({ label: required(dictionary({ uniqueLang: true })) });
+			const shape = resource({ label: required(dictionary(string(), { uniqueLang: true })) });
 
 			expect(validateResource([{ label: [{ en: "Widget" }] }], shape)).toBeDefined();
 
@@ -469,7 +469,7 @@ describe("validateResource", () => {
 
 		it("reports a required localised member left out", async () => {
 
-			const shape = resource({ label: required(dictionary({ uniqueLang: true })) });
+			const shape = resource({ label: required(dictionary(string(), { uniqueLang: true })) });
 
 			expect(validateResource([{}], shape)).toBeDefined();
 
@@ -477,7 +477,7 @@ describe("validateResource", () => {
 
 		it("admits a bare map where an array is admitted", async () => {
 
-			const shape = resource({ labels: multiple(dictionary()) });
+			const shape = resource({ labels: multiple(dictionary(string())) });
 
 			expect(validateResource([{ labels: { en: ["Widget"] } }], shape)).toBeUndefined();
 
@@ -485,7 +485,7 @@ describe("validateResource", () => {
 
 		it("reports an array of maps where an array is admitted", async () => {
 
-			const shape = resource({ labels: multiple(dictionary()) });
+			const shape = resource({ labels: multiple(dictionary(string())) });
 
 			expect(validateResource([{ labels: [{ en: ["Widget"] }] }], shape)).toBeDefined();
 			expect(validateResource([{ labels: [{ en: ["Widget"] }, { it: ["Aggeggio"] }] }], shape)).toBeDefined();
@@ -494,7 +494,7 @@ describe("validateResource", () => {
 
 		it("holds the map apart from the bounds stated for the member", async () => {
 
-			const shape = resource({ labels: property(dictionary(), { minCount: 2, maxCount: 3 }) });
+			const shape = resource({ labels: property(dictionary(string()), { minCount: 2, maxCount: 3 }) });
 
 			expect(validateResource([{ labels: { en: ["Widget"] } }], shape)).toBeUndefined();
 
@@ -502,7 +502,7 @@ describe("validateResource", () => {
 
 		it("admits either the map or an array of the other values on a two-natured member", async () => {
 
-			const shape = resource({ names: multiple(union(string(), dictionary())) });
+			const shape = resource({ names: multiple(union(string(), dictionary(string()))) });
 
 			expect(validateResource([{ names: { en: ["Widget"] } }], shape)).toBeUndefined();
 			expect(validateResource([{ names: ["Widget", "Gadget"] }], shape)).toBeUndefined();
@@ -511,7 +511,7 @@ describe("validateResource", () => {
 
 		it("reports a map among the other values on a two-natured member", async () => {
 
-			const shape = resource({ names: multiple(union(string(), dictionary())) });
+			const shape = resource({ names: multiple(union(string(), dictionary(string()))) });
 
 			expect(validateResource([{ names: ["Widget", { en: ["Widget"] }] }], shape)).toBeDefined();
 			expect(validateResource([{ names: [{ en: ["Widget"] }] }], shape)).toBeDefined();
@@ -520,7 +520,7 @@ describe("validateResource", () => {
 
 		it("holds the other values of a two-natured member to its bounds", async () => {
 
-			const shape = resource({ names: nonempty(union(string(), dictionary())) });
+			const shape = resource({ names: nonempty(union(string(), dictionary(string()))) });
 
 			expect(validateResource([{ names: [] }], shape)).toBeDefined();
 			expect(validateResource([{ names: "Widget" }], shape)).toBeDefined();
@@ -529,18 +529,18 @@ describe("validateResource", () => {
 
 		it("admits a bare map on a member requiring at least one value", async () => {
 
-			expect(validateResource([{ labels: { en: ["Widget"] } }], resource({ labels: nonempty(dictionary()) })))
+			expect(validateResource([{ labels: { en: ["Widget"] } }], resource({ labels: nonempty(dictionary(string())) })))
 				.toBeUndefined();
 
 			expect(validateResource([{ names: { en: ["Widget"] } }], resource({
-				names: nonempty(union(string(), dictionary()))
+				names: nonempty(union(string(), dictionary(string())))
 			}))).toBeUndefined();
 
 		});
 
 		it("reports a map left out of a member requiring at least one value", async () => {
 
-			const shape = resource({ labels: nonempty(dictionary()) });
+			const shape = resource({ labels: nonempty(dictionary(string())) });
 
 			expect(validateResource([{}], shape)).toBeDefined();
 			expect(validateResource([{ labels: [] }], shape)).toBeDefined();
@@ -549,7 +549,7 @@ describe("validateResource", () => {
 
 		it("holds the map to the shape's constraints", async () => {
 
-			const shape = resource({ label: required(dictionary({ uniqueLang: true, minLength: 3 })) });
+			const shape = resource({ label: required(dictionary(string({ minLength: 3 }), { uniqueLang: true })) });
 
 			expect(validateResource([{ label: { en: "Widget" } }], shape)).toBeUndefined();
 			expect(validateResource([{ label: { en: "W" } }], shape)).toBeDefined();
@@ -866,8 +866,8 @@ describe("validateTemplate", () => {
 		size: optional(integer()),
 		listed: optional(boolean()),
 		tags: multiple(string()),
-		label: optional(dictionary({ uniqueLang: true })),
-		notes: optional(dictionary()),
+		label: optional(dictionary(string(), { uniqueLang: true })),
+		notes: optional(dictionary(string())),
 		vendor: optional(reference(Vendor)),
 		vendors: multiple(reference(Vendor))
 	});
@@ -1195,7 +1195,7 @@ describe("validateTemplate", () => {
 
 		it("asks for the text of a member admitting several maps", async () => {
 
-			const shape = resource({ labels: multiple(dictionary({ uniqueLang: true })) });
+			const shape = resource({ labels: multiple(dictionary(string(), { uniqueLang: true })) });
 
 			expect(validateOpen([{ labels: {} }], shape)).toBeUndefined();
 
@@ -1203,7 +1203,7 @@ describe("validateTemplate", () => {
 
 		it("is asked for as one value however many maps it admits", async () => {
 
-			const shape = resource({ labels: multiple(dictionary({ uniqueLang: true })) });
+			const shape = resource({ labels: multiple(dictionary(string(), { uniqueLang: true })) });
 
 			expect(validateOpen([{ labels: { en: {} } }], shape)).toBeUndefined();
 
@@ -1219,7 +1219,7 @@ describe("validateTemplate", () => {
 
 		it("refuses a constraint stated on a localised member admitting several maps", async () => {
 
-			const shape = resource({ labels: multiple(dictionary({ uniqueLang: true })) });
+			const shape = resource({ labels: multiple(dictionary(string(), { uniqueLang: true })) });
 
 			expect(validateOpen([{ labels: { en: {}, "#": 10 } }], shape)).toBeDefined();
 
@@ -1245,7 +1245,7 @@ describe("validateTemplate", () => {
 		it("reads the same object as tag ranges or as member names, following the member", async () => {
 
 			const tagged = resource({
-				label: optional(dictionary()),
+				label: optional(dictionary(string())),
 				vendor: optional(reference(resource({ en: optional(string()) })))
 			});
 
@@ -1278,7 +1278,7 @@ describe("validateTemplate", () => {
 
 		it("reads the text of a localised member reached across several steps", async () => {
 
-			const Inner = resource({ label: optional(dictionary({ uniqueLang: true })) });
+			const Inner = resource({ label: optional(dictionary(string(), { uniqueLang: true })) });
 			const shape = resource({ items: multiple(reference(resource({ inner: required(reference(Inner)) }))) });
 
 			expect(validateOpen([{ items: { "~inner.label": "wid" } }], shape)).toBeUndefined();
@@ -1453,11 +1453,11 @@ describe("validateTemplate", () => {
 			const Plain = resource({ name: optional(string()) }); // carries no member a tag range could name
 
 			const localised = resource({
-				label: optional(union(string({ maxLength: 100 }), dictionary({ uniqueLang: true }))),
-				value: optional(union(dictionary(), reference(Plain))),
-				values: multiple(union(string(), dictionary())),
+				label: optional(union(string({ maxLength: 100 }), dictionary(string(), { uniqueLang: true }))),
+				value: optional(union(dictionary(string()), reference(Plain))),
+				values: multiple(union(string(), dictionary(string()))),
 				literal: optional(union(string(), integer())),
-				items: multiple(reference(resource({ value: optional(union(dictionary(), reference(Plain))) })))
+				items: multiple(reference(resource({ value: optional(union(dictionary(string()), reference(Plain))) })))
 			});
 
 			// a tag map and a nested template share the object form, so a member declaring both is addressed by key
@@ -1515,9 +1515,9 @@ describe("validateTemplate", () => {
 
 			const branched = resource({
 				id: id(),
-				of: optional(union(integer(), dictionary({ uniqueLang: true }))),
+				of: optional(union(integer(), dictionary(string(), { uniqueLang: true }))),
 				items: multiple(reference(resource({
-					of: optional(union(integer(), dictionary({ uniqueLang: true })))
+					of: optional(union(integer(), dictionary(string(), { uniqueLang: true })))
 				})))
 			});
 
@@ -1549,7 +1549,7 @@ describe("validateTemplate", () => {
 			const Box = resource({ en: optional(resource({ code: optional(string()) })) });
 
 			const boxed = resource({
-				items: multiple(reference(resource({ of: optional(union(dictionary(), Box)) })))
+				items: multiple(reference(resource({ of: optional(union(dictionary(string()), Box)) })))
 			});
 
 			it("reads an object naming members alone as a template", async () => {
@@ -1582,7 +1582,7 @@ describe("validateTemplate", () => {
 			const Postal = resource({ street: optional(string()) });
 
 			const spanning = resource({
-				items: multiple(reference(resource({ at: optional(union(dictionary(), Place, Postal)) })))
+				items: multiple(reference(resource({ at: optional(union(dictionary(string()), Place, Postal)) })))
 			});
 
 			it("admits members declared by different variants", async () => {
@@ -1689,7 +1689,7 @@ describe("validateTemplate", () => {
 
 		it("admits the tag ranges wanted under a localised column", async () => {
 
-			const shape = resource({ items: multiple(reference(resource({ notes: optional(dictionary()) }))) });
+			const shape = resource({ items: multiple(reference(resource({ notes: optional(dictionary(string())) }))) });
 
 			expect(validateOpen([{ items: { "n=notes": { "*": {} } } }], shape)).toBeUndefined();
 
@@ -1789,7 +1789,7 @@ describe("validateTemplate", () => {
 				items: multiple(reference(resource({
 					name: optional(string()),
 					tags: multiple(string()),
-					notes: optional(dictionary()),
+					notes: optional(dictionary(string())),
 					vendor: optional(reference(Vendor))
 				})))
 			});
@@ -1874,6 +1874,16 @@ describe("validateTemplate", () => {
 
 		});
 
+		it("holds no bound over a localised path to the content pattern", async () => {
+
+			// a bound constrains the coalesced text as a plain string (qest §5.8), whatever the content shape states
+
+			const plain = resource({ items: multiple(reference(resource({ label: optional(dictionary(text())) }))) });
+
+			expect(validateOpen([{ items: { ">=label": " M" } }], plain)).toBeUndefined();
+
+		});
+
 		it("holds a bound to the pattern of a string path", async () => {
 
 			const patterned = resource({ items: multiple(reference(resource({ code: optional(string({ pattern: "^a" })) }))) });
@@ -1898,7 +1908,7 @@ describe("validateTemplate", () => {
 		it("refuses a plain string bound over a string and a localised alternative", async () => {
 
 			const branched = resource({
-				items: multiple(reference(resource({ code: optional(union(string(), dictionary())) })))
+				items: multiple(reference(resource({ code: optional(union(string(), dictionary(string()))) })))
 			});
 
 			expect(validateOpen([{ items: { ">=code": "M" } }], branched)).toBeDefined();
@@ -2190,6 +2200,15 @@ describe("validateTemplate", () => {
 
 		});
 
+		it("admits an option of a localised path whatever its content pattern", async () => {
+
+			const plain = resource({ items: multiple(reference(resource({ label: optional(dictionary(text())) }))) });
+
+			expect(validateOpen([{ items: { "?label": "Widget\nPro" } }], plain)).toBeUndefined();
+			expect(validateOpen([{ items: { "?label": { en: " Widget" } } }], plain)).toBeUndefined();
+
+		});
+
 		it("refuses an option of another kind within a set", async () => {
 
 			expect(validateOpen([{ items: { "?size": [1, "2"] } }], shape)).toBeDefined();
@@ -2219,7 +2238,7 @@ describe("validateTemplate", () => {
 		it("admits several options under one tag, whatever the member carries", async () => {
 
 			const unique = resource({
-				items: multiple(reference(resource({ label: optional(dictionary({ uniqueLang: true })) })))
+				items: multiple(reference(resource({ label: optional(dictionary(string(), { uniqueLang: true })) })))
 			});
 
 			expect(validateOpen([{ items: { "?label": { en: ["a", "b"] } } }], unique)).toBeUndefined();
@@ -2505,7 +2524,7 @@ describe("validateTemplate", () => {
 
 		it("admits a localised member admitting several maps where the limit served is 0", async () => {
 
-			const shape = resource({ labels: multiple(dictionary({ uniqueLang: true })) });
+			const shape = resource({ labels: multiple(dictionary(string(), { uniqueLang: true })) });
 
 			expect(validateOpen([{ labels: { en: {} } }], shape, { limit: 0 })).toBeUndefined();
 
@@ -2779,7 +2798,7 @@ describe("validateResult", () => {
 
 		it("admits a single map where a single value is admitted", async () => {
 
-			const shape = resource({ label: required(dictionary({ uniqueLang: true })) });
+			const shape = resource({ label: required(dictionary(string(), { uniqueLang: true })) });
 
 			expect(validateResult([{ label: { en: "Widget" } }], {
 				shape,
@@ -2790,7 +2809,7 @@ describe("validateResult", () => {
 
 		it("reports an array where a single value is admitted", async () => {
 
-			const shape = resource({ label: required(dictionary({ uniqueLang: true })) });
+			const shape = resource({ label: required(dictionary(string(), { uniqueLang: true })) });
 
 			expect(validateResult([{ label: [{ en: "Widget" }] }], {
 				shape,
@@ -2801,7 +2820,7 @@ describe("validateResult", () => {
 
 		it("admits a bare map where an array is admitted", async () => {
 
-			const shape = resource({ labels: multiple(dictionary()) });
+			const shape = resource({ labels: multiple(dictionary(string())) });
 
 			expect(validateResult([{ labels: { en: ["Widget"] } }], {
 				shape,
@@ -2812,7 +2831,7 @@ describe("validateResult", () => {
 
 		it("reports an array of maps where an array is admitted", async () => {
 
-			const shape = resource({ labels: multiple(dictionary()) });
+			const shape = resource({ labels: multiple(dictionary(string())) });
 
 			expect(validateResult([{ labels: [{ en: ["Widget"] }] }], {
 				shape,
@@ -2823,7 +2842,7 @@ describe("validateResult", () => {
 
 		it("holds the map apart from the bounds stated for the member", async () => {
 
-			const shape = resource({ labels: property(dictionary(), { minCount: 2, maxCount: 3 }) });
+			const shape = resource({ labels: property(dictionary(string()), { minCount: 2, maxCount: 3 }) });
 
 			expect(validateResult([{ labels: { en: ["Widget"] } }], {
 				shape,
@@ -2834,7 +2853,7 @@ describe("validateResult", () => {
 
 		it("reports a requested localised member left out", async () => {
 
-			const shape = resource({ labels: nonempty(dictionary()) });
+			const shape = resource({ labels: nonempty(dictionary(string())) });
 
 			expect(validateResult([{}], { shape, model: { labels: { en: {} } } })).toBeDefined();
 
@@ -2842,7 +2861,7 @@ describe("validateResult", () => {
 
 		it("admits either the map or an array of the other values on a two-natured member", async () => {
 
-			const shape = resource({ names: multiple(union(string(), dictionary())) });
+			const shape = resource({ names: multiple(union(string(), dictionary(string()))) });
 
 			expect(validateResult([{ names: { en: ["Widget"] } }], {
 				shape,
@@ -2858,7 +2877,7 @@ describe("validateResult", () => {
 
 		it("reports a map among the other values on a two-natured member", async () => {
 
-			const shape = resource({ names: multiple(union(string(), dictionary())) });
+			const shape = resource({ names: multiple(union(string(), dictionary(string()))) });
 
 			expect(validateResult([{ names: ["Widget", { en: ["Widget"] }] }], {
 				shape,
@@ -2869,7 +2888,7 @@ describe("validateResult", () => {
 
 		it("holds the map to the shape's constraints", async () => {
 
-			const shape = resource({ label: required(dictionary({ uniqueLang: true, minLength: 3 })) });
+			const shape = resource({ label: required(dictionary(string({ minLength: 3 }), { uniqueLang: true })) });
 
 			expect(validateResult([{ label: { en: "Widget" } }], {
 				shape,
@@ -2888,8 +2907,8 @@ describe("validateResult", () => {
 			// the atomic placeholder asks for the text rather than the map, so the member comes back at the arity a
 			// tag carries: a string where a tag carries one, an array where it stacks several
 
-			const unique = resource({ label: required(dictionary({ uniqueLang: true })) });
-			const stacked = resource({ labels: required(dictionary()) });
+			const unique = resource({ label: required(dictionary(string(), { uniqueLang: true })) });
+			const stacked = resource({ labels: required(dictionary(string())) });
 
 			it("admits the text where a tag carries one", async () => {
 
@@ -2921,12 +2940,46 @@ describe("validateResult", () => {
 
 			it("holds the text to the length the shape bounds", async () => {
 
-				const bounded = resource({ label: required(dictionary({ uniqueLang: true, minLength: 3 })) });
+				const bounded = resource({ label: required(dictionary(string({ minLength: 3 }), { uniqueLang: true })) });
 
 				expect(validateResult([{ label: "Widget" }], { shape: bounded, model: { label: {} } }))
 					.toBeUndefined();
 
-				expect(validateResult([{ label: "W" }], { shape: bounded, model: { label: {} } })).toBeDefined();
+				expect(JSON.stringify(validateResult([{ label: "W" }], { shape: bounded, model: { label: {} } })))
+					.toContain("{length}");
+
+			});
+
+			it("holds the text to the pattern the content states", async () => {
+
+				const plain = resource({ label: required(dictionary(text(), { uniqueLang: true })) });
+
+				expect(validateResult([{ label: "Widget Pro" }], { shape: plain, model: { label: {} } }))
+					.toBeUndefined();
+
+				expect(validateResult([{ label: "Widget\nPro" }], { shape: plain, model: { label: {} } }))
+					.toBeDefined();
+
+			});
+
+			it("holds every stacked text to the content", async () => {
+
+				const plain = resource({ labels: required(dictionary(text())) });
+
+				expect(validateResult([{ labels: ["Widget", "Gadget"] }], { shape: plain, model: { labels: {} } }))
+					.toBeUndefined();
+
+				expect(validateResult([{ labels: ["Widget", " Gadget"] }], { shape: plain, model: { labels: {} } }))
+					.toBeDefined();
+
+			});
+
+			it("holds the text to the values the content enumerates", async () => {
+
+				const closed = resource({ label: required(dictionary(string("open", "closed"), { uniqueLang: true })) });
+
+				expect(validateResult([{ label: "open" }], { shape: closed, model: { label: {} } })).toBeUndefined();
+				expect(validateResult([{ label: "ajar" }], { shape: closed, model: { label: {} } })).toBeDefined();
 
 			});
 
@@ -2939,7 +2992,7 @@ describe("validateResult", () => {
 
 			it("admits a plain string where the text stacks several strings per tag", async () => {
 
-				const shape = resource({ label: required(union(string(), dictionary())) });
+				const shape = resource({ label: required(union(string(), dictionary(string()))) });
 
 				expect(validateResult([{ label: "Widget" }], { shape, model: { label: {} } })).toBeUndefined();
 				expect(validateResult([{ label: ["Widget", "Gadget"] }], { shape, model: { label: {} } }))
@@ -2950,7 +3003,7 @@ describe("validateResult", () => {
 			it("admits a plain string the string variant bounds and the text variant does not", async () => {
 
 				const shape = resource({
-					label: required(union(string(), dictionary({ uniqueLang: true, maxLength: 3 })))
+					label: required(union(string(), dictionary(string({ maxLength: 3 }), { uniqueLang: true })))
 				});
 
 				expect(validateResult([{ label: "Widget" }], { shape, model: { label: {} } })).toBeUndefined();
@@ -2960,7 +3013,7 @@ describe("validateResult", () => {
 			it("reports a value neither variant admits", async () => {
 
 				const shape = resource({
-					label: required(union(string({ maxLength: 3 }), dictionary({ uniqueLang: true, maxLength: 3 })))
+					label: required(union(string({ maxLength: 3 }), dictionary(string({ maxLength: 3 }), { uniqueLang: true })))
 				});
 
 				expect(validateResult([{ label: "Widget" }], { shape, model: { label: {} } })).toBeDefined();
@@ -3142,7 +3195,7 @@ describe("validateResult", () => {
 
 			it("admits a localised variant left unreached coming back empty", async () => {
 
-				const named = resource({ label: required(union(string(), dictionary({ uniqueLang: true }))) });
+				const named = resource({ label: required(union(string(), dictionary(string(), { uniqueLang: true }))) });
 
 				expect(validateResult([{}], { shape: named, model: { label: { pt: {} } } })).toBeUndefined();
 				expect(validateResult([{}], { shape: named, model: { label: { "1": { pt: {} } } } })).toBeUndefined();

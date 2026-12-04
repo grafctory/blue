@@ -17,6 +17,10 @@
 import { assert } from "@grafctory/core";
 import { isTagRange, type Tag } from "@grafctory/core/language";
 import { describe, expectTypeOf, test } from "vitest";
+import { xsd } from "@grafctory/core/datatype";
+import { integer } from "../number/index.js";
+import type { Reference } from "@grafctory/qest/state";
+import { date, email, iri, markdown, string, type StringConstraints, text } from "../string/index.js";
 import { dictionary, type DictionaryShape } from "./index.js";
 import type { Coalesced } from "./inference.js";
 import { type State } from "../value/index.js";
@@ -29,7 +33,7 @@ describe("dictionary", () => {
 		expectTypeOf<typeof shape>().toExtend<DictionaryShape>();
 	});
 
-	const shape = dictionary();
+	const shape = dictionary(string());
 
 	test("DictionaryShape → tag-keyed arrays", () => {
 		expectTypeOf<State<DictionaryShape>>().toEqualTypeOf<{ readonly [tag: Tag]: readonly string[] }>();
@@ -37,7 +41,7 @@ describe("dictionary", () => {
 
 	test("unique-tagged shape → a single string per tag", () => {
 
-		const unique = dictionary({ uniqueLang: true });
+		const unique = dictionary(string(), { uniqueLang: true });
 
 		expectTypeOf<State<typeof unique>>().toEqualTypeOf<{ readonly [tag: Tag]: string }>();
 
@@ -49,7 +53,7 @@ describe("dictionary", () => {
 
 	test("explicitly non-unique arity → an array of strings per tag", () => {
 
-		const stacked = dictionary({ uniqueLang: false });
+		const stacked = dictionary(string(), { uniqueLang: false });
 
 		expectTypeOf<State<typeof stacked>>().toEqualTypeOf<{ readonly [tag: Tag]: readonly string[] }>();
 
@@ -57,7 +61,7 @@ describe("dictionary", () => {
 
 	test("arity stated only as a boolean → an array of strings per tag", () => {
 
-		const stated = dictionary({ uniqueLang: Boolean(1) });
+		const stated = dictionary(string(), { uniqueLang: Boolean(1) });
 
 		expectTypeOf<State<typeof stated>>().toEqualTypeOf<{ readonly [tag: Tag]: readonly string[] }>();
 
@@ -65,7 +69,7 @@ describe("dictionary", () => {
 
 	test("stated arity survives the other constraints", () => {
 
-		const unique = dictionary({ uniqueLang: true, minLength: 1, languageIn: [assert("en", isTagRange)] });
+		const unique = dictionary(string({ minLength: 1 }), { uniqueLang: true, languageIn: [assert("en", isTagRange)] });
 
 		expectTypeOf<State<typeof unique>>().toEqualTypeOf<{ readonly [tag: Tag]: string }>();
 
@@ -77,7 +81,7 @@ describe("Coalesced", () => {
 
 	test("unique-tagged shape → a single string", () => {
 
-		const unique = dictionary({ uniqueLang: true });
+		const unique = dictionary(string(), { uniqueLang: true });
 
 		expectTypeOf<Coalesced<typeof unique>>().toEqualTypeOf<string>();
 
@@ -89,7 +93,7 @@ describe("Coalesced", () => {
 
 	test("explicitly non-unique arity → an array of strings", () => {
 
-		const multiple = dictionary({ uniqueLang: false });
+		const multiple = dictionary(string(), { uniqueLang: false });
 
 		expectTypeOf<Coalesced<typeof multiple>>().toEqualTypeOf<readonly string[]>();
 
@@ -97,7 +101,7 @@ describe("Coalesced", () => {
 
 	test("arity stated only as a boolean → an array of strings", () => {
 
-		const stated = dictionary({ uniqueLang: Boolean() });
+		const stated = dictionary(string(), { uniqueLang: Boolean() });
 
 		expectTypeOf<Coalesced<typeof stated>>().toEqualTypeOf<readonly string[]>();
 
@@ -105,9 +109,69 @@ describe("Coalesced", () => {
 
 	test("deferred shape → the content of the eager one", () => {
 
-		const unique = dictionary({ uniqueLang: true });
+		const unique = dictionary(string(), { uniqueLang: true });
 
 		expectTypeOf<Coalesced<() => typeof unique>>().toEqualTypeOf<string>();
+
+	});
+
+});
+
+describe("content", () => {
+
+	test("accepts string shapes stating no datatype", () => {
+		dictionary(string());
+		dictionary(string({ minLength: 1, pattern: /^\S+$/ }));
+		dictionary(string("open", "closed"));
+		dictionary(text());
+		dictionary(markdown({ maxLength: 1000 }));
+	});
+
+	test("refuses a string shape stating a datatype", () => {
+		// @ts-expect-error - localised text is typed as a language-tagged string
+		dictionary(string({ datatype: xsd.string }));
+	});
+
+	test("refuses a string shape whose constraints may state a datatype", () => {
+
+		const widened: StringConstraints = { datatype: xsd.date };
+		const optional: { readonly datatype?: Reference } = { datatype: xsd.date };
+
+		// @ts-expect-error - constraints typed as a whole may carry a datatype
+		dictionary(string(widened));
+
+		// @ts-expect-error - an optional datatype may be stated
+		dictionary(string(optional));
+
+		// @ts-expect-error - a spread keeps the datatype it may carry
+		dictionary(string({ ...widened }));
+
+	});
+
+	test("refuses the format shapes", () => {
+		// @ts-expect-error - a date has no localised form
+		dictionary(date());
+		// @ts-expect-error - an email address has no localised form
+		dictionary(email());
+		// @ts-expect-error - an IRI has no localised form
+		dictionary(iri());
+	});
+
+	test("refuses a missing content shape", () => {
+		// @ts-expect-error - the content shape is required
+		dictionary();
+	});
+
+	test("refuses a shape of another kind", () => {
+		// @ts-expect-error - localised text is textual
+		dictionary(integer());
+	});
+
+	test("leaves the state a map of strings whatever the content enumerates", () => {
+
+		const shape = dictionary(string("open", "closed"), { uniqueLang: true });
+
+		expectTypeOf<State<typeof shape>>().toEqualTypeOf<{ readonly [tag: Tag]: string }>();
 
 	});
 
@@ -116,25 +180,25 @@ describe("Coalesced", () => {
 describe("constraints", () => {
 
 	test("accepts a non-empty language range set", () => {
-		dictionary({ languageIn: [assert("en", isTagRange), assert("it", isTagRange)] });
+		dictionary(string(), { languageIn: [assert("en", isTagRange), assert("it", isTagRange)] });
 	});
 
 	test("accepts a single-element language range set", () => {
-		dictionary({ languageIn: [assert("en", isTagRange)] });
+		dictionary(string(), { languageIn: [assert("en", isTagRange)] });
 	});
 
 	test("accepts an empty language range set", () => {
-		dictionary({ languageIn: [] });
+		dictionary(string(), { languageIn: [] });
 	});
 
-	test("refuses a length bound stated as a string", () => {
-		// @ts-expect-error - length bounds are numeric
-		dictionary({ minLength: "1" });
+	test("refuses length bounds, which belong to the content shape", () => {
+		// @ts-expect-error - length bounds are stated on the content shape
+		dictionary(string(), { minLength: 1 });
 	});
 
 	test("refuses an unknown constraint", () => {
 		// @ts-expect-error - the shape states no such constraint
-		dictionary({ pattern: /^\S+$/ });
+		dictionary(string(), { pattern: /^\S+$/ });
 	});
 
 });
@@ -142,9 +206,9 @@ describe("constraints", () => {
 describe("members", () => {
 
 	const Article = resource({
-		title: required(dictionary({ uniqueLang: true })),
-		abstract: optional(dictionary({ uniqueLang: true })),
-		keywords: multiple(dictionary())
+		title: required(dictionary(string(), { uniqueLang: true })),
+		abstract: optional(dictionary(string(), { uniqueLang: true })),
+		keywords: multiple(dictionary(string()))
 	});
 
 	test("carries the per-tag arity through cardinality", () => {
@@ -162,7 +226,7 @@ describe("members", () => {
 
 	test("carries the per-tag arity through inheritance", () => {
 
-		const Titled = resource(Article, { abstract: required(dictionary({ uniqueLang: true })) });
+		const Titled = resource(Article, { abstract: required(dictionary(string(), { uniqueLang: true })) });
 
 		expectTypeOf<State<typeof Titled>["abstract"]>().toEqualTypeOf<{ readonly [tag: Tag]: string }>();
 

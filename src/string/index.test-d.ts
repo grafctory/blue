@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { xsd } from "@grafctory/core/datatype";
 import { describe, expectTypeOf, test } from "vitest";
 import { type State } from "../value/index.js";
 import { multiple, optional, required, resource } from "../resource/index.js";
@@ -39,16 +40,20 @@ import {
 
 describe("string", () => {
 
-	test("string → StringShape", () => {
-		expectTypeOf(string()).toEqualTypeOf<StringShape>();
+	test("string → StringShape without datatype", () => {
+		expectTypeOf(string()).toEqualTypeOf<StringShape<string, undefined>>();
 	});
 
-	test("text → StringShape", () => {
-		expectTypeOf(text()).toEqualTypeOf<StringShape>();
+	test("string → StringShape with the stated datatype", () => {
+		expectTypeOf(string({ datatype: xsd.date })).toEqualTypeOf<StringShape<string, typeof xsd.date>>();
 	});
 
-	test("markdown → StringShape", () => {
-		expectTypeOf(markdown()).toEqualTypeOf<StringShape>();
+	test("text → StringShape without datatype", () => {
+		expectTypeOf(text()).toEqualTypeOf<StringShape<string, undefined>>();
+	});
+
+	test("markdown → StringShape without datatype", () => {
+		expectTypeOf(markdown()).toEqualTypeOf<StringShape<string, undefined>>();
 	});
 
 	test("email → StringShape", () => {
@@ -111,7 +116,7 @@ describe("string", () => {
 
 		const shape=string("active");
 
-		expectTypeOf(shape).toEqualTypeOf<StringShape<"active">>();
+		expectTypeOf(shape).toEqualTypeOf<StringShape<"active", undefined>>();
 		expectTypeOf<State<typeof shape>>().toEqualTypeOf<"active">();
 
 	});
