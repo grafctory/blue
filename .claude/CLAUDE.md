@@ -71,3 +71,11 @@ checked by `checkBound()` / `checkOption()` in `src/union/validator.ts`:
 
 A `~` text search is neither regime: a plain search string applied to every string branch at once. See
 `src/union/index.md` for the design rationale.
+
+# Validation Messages
+
+> [!CAUTION]
+> **Validation messages are part of the product, not runtime checks.** The traces returned by the validators reach end
+> users and the clients that act on them, so their wording is user-facing behaviour. **NEVER** reword or remove a validation
+> message without explicit user approval, whether or not a test asserts it. This holds for every flow,
+> conformance passes included: house message style rules never license a rewording here.
