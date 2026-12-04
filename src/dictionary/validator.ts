@@ -93,7 +93,6 @@ export function validateDictionary(values: readonly unknown[], shape: Dictionary
 		const matches = validateText(content);
 
 		return all(
-
 			covers(),
 			carries(),
 
@@ -102,9 +101,7 @@ export function validateDictionary(values: readonly unknown[], shape: Dictionary
 				: object(([tag, text]: readonly [string, unknown]) => !isTag(tag) ? [{ [tag]: ["invalid tag"] }]
 					: fold(entry(tag, text), trace => [{ [tag]: trace }])
 				)(value)
-
 			)
-
 		);
 
 
@@ -155,7 +152,7 @@ export function validateDictionary(values: readonly unknown[], shape: Dictionary
 
 				const tags = values.filter(value => isObject(value)).flatMap(map => Object.entries(map)
 					.filter(([tag, text]) => isTag(tag) && (uniqueLang === true ? isString(text)
-						: isArray<string>(text, isString) && text.length > 0
+							: isArray<string>(text, isString) && text.length > 0
 					))
 					.map(([tag]) => tag)
 				);
@@ -194,7 +191,6 @@ export function validateDictionary(values: readonly unknown[], shape: Dictionary
 						: isAtomic(asked) ? undefined
 							: [{ [range]: ["{type} expected <Atomic> value"] }]
 				)(value)
-
 		);
 
 	}

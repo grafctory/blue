@@ -204,7 +204,10 @@ describe("validateDictionary", () => {
 				["blank content", " "]
 			])("keys a pattern violation by the tag carrying %s under a plain text shape", async (_label, value) => {
 
-				const trace = validateDictionary([{ en: "hello", fr: value }], dictionary(text(), { uniqueLang: true }));
+				const trace = validateDictionary([{
+					en: "hello",
+					fr: value
+				}], dictionary(text(), { uniqueLang: true }));
 
 				expect(JSON.stringify(at(trace, "fr"))).toContain("{pattern}");
 				expect(at(trace, "en")).toBeUndefined();
@@ -299,7 +302,10 @@ describe("validateDictionary", () => {
 
 			it("returns undefined when every constraint is satisfied", async () => {
 
-				expect(validateDictionary([{ en: "hello", fr: "bonjour" }], dictionary(string({ minLength: 2, maxLength: 10 }), {
+				expect(validateDictionary([{ en: "hello", fr: "bonjour" }], dictionary(string({
+					minLength: 2,
+					maxLength: 10
+				}), {
 					uniqueLang: true,
 					languageIn: ["en", "fr"]
 				}))).toBeUndefined();

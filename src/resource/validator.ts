@@ -109,13 +109,11 @@ export function validateResource(values: readonly unknown[], shape: ResourceShap
 } = {}): Optional<Trace> {
 
 	return all(
-
 		// an embedded resource naming itself is told from an expanded link only here, against a value
 
 		() => checkId(shape),
 
 		() => resources(values, shape, resource => all(
-
 			// every member the shape declares, keyed by its name
 
 			...Object.entries(shape.members).map(([name, declared]) => () => fold(
@@ -134,9 +132,7 @@ export function validateResource(values: readonly unknown[], shape: ResourceShap
 			// the checks the shape states on top of its members, held against full states alone
 
 			...(scope === "state" ? checks(resource, shape) : [])
-
 		)(undefined))
-
 	)(undefined);
 
 
@@ -333,7 +329,6 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 		return !isObject(value) ? ["expected <template> value"]
 			: depth < 0 ? ["exceeded maximum nesting depth"]
 				: all(...Object.entries(value).map(([name, asked]) => () => fold(
-
 					!isIdentifier(name) ? ["expected property identifier"]
 						: !Object.hasOwn(shape.members, name) ? ["unknown property path"]
 							: shape.members[name].kind === "property"
@@ -342,7 +337,6 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 									: ["expected <Atomic> placeholder"], // the id/type members
 
 					trace => [{ [name]: trace }]
-
 				)))(undefined);
 
 	}
@@ -424,11 +418,9 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 		const constraints = isObject(value) ? Object.keys(value).filter(key => isSelector(key)) : [];
 
 		return all(
-
 			() => retrieval(retrieving(value)),
 
 			...constraints.map(selector => () => [{ [selector]: [refused] }])
-
 		)(undefined);
 
 	}
@@ -508,11 +500,9 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 		if ( !isObject(value, (_, key) => isBranch(key)) ) { return ["expected union variant map"]; }
 
 		return all(...Object.entries(value).map(([index, asked]) => () => fold(
-
 			variant(asked),
 
 			trace => [{ [index]: trace }]
-
 		)))(undefined);
 
 
@@ -537,7 +527,6 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 						? locale(contents) === undefined
 						: placeholder(contents, branch, depth) === undefined
 					) ? undefined : ["{branches} no branch admits the placeholder"]
-
 			);
 
 		}
@@ -649,7 +638,6 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 			.map(([selector]) => () => [{
 				[selector]: ["expected a grouping-key or aggregate ordering/focus expression under grouping"]
 			}])
-
 		)(undefined);
 
 	}
@@ -1035,7 +1023,6 @@ export function validateResult(values: readonly unknown[], {
 }): Optional<Trace> {
 
 	return resources(values, shape, resource => all(
-
 		// every member asked for; a key present in the template always asks for something
 
 		...Object.keys(model)
@@ -1049,7 +1036,6 @@ export function validateResult(values: readonly unknown[], {
 		...Object.keys(resource)
 			.filter(name => !Object.hasOwn(model, name))
 			.map(name => () => [{ [name]: ["unexpected member"] }])
-
 	)(undefined));
 
 
@@ -1293,8 +1279,8 @@ function checkId(shape: ResourceShape): Optional<Trace> {
 
 	return all(...Object.entries(shape.members)
 		.flatMap(([name, member]) => member.kind === "property" ? getShapeBranches(member.range.shape)
-			.filter(branch => branch.kind === "resource" && named(branch) !== undefined)
-			.map(() => fail([`{id} unexpected identifier in the resource embedded under <${name}>`]))
+				.filter(branch => branch.kind === "resource" && named(branch) !== undefined)
+				.map(() => fail([`{id} unexpected identifier in the resource embedded under <${name}>`]))
 			: []
 		)
 	)(undefined);
@@ -1320,7 +1306,6 @@ function resources(
 	const mistyped = values.length-matching.length;
 
 	return all(
-
 		(mistyped > 0)
 		&& fail([`{kind} expected <resource> values${mistyped > 1 ? ` (${mistyped}/${values.length})` : ""}`]),
 
@@ -1328,7 +1313,6 @@ function resources(
 			check(resource),
 			trace => [{ [key(resource, shape, index)]: trace }]
 		))
-
 	)(undefined);
 
 }
@@ -1455,7 +1439,6 @@ function identifier(value: unknown, shape: ResourceShape, entry: Optional<Refere
 	const iri = isReference(value) ? value : undefined;
 
 	return value === undefined ? undefined : all(
-
 		() => marked(value),
 
 		(entry !== undefined && iri !== undefined && iri !== entry)
@@ -1483,7 +1466,6 @@ function classifier(value: unknown, shape: ResourceShape): Optional<Trace> {
 	const iri = isReference(value) ? value : undefined;
 
 	return value === undefined ? undefined : all(
-
 		() => marked(value),
 
 		// a class value states the class the shape declares, so a shape declaring none admits no value
@@ -1531,7 +1513,6 @@ function named(shape: ResourceShape): Optional<Identifier> {
 function checks(value: Record<string, unknown>, shape: ResourceShape): readonly (() => Optional<Trace>)[] {
 
 	return (shape.validators ?? []).map((validator, index) => () => fold(
-
 		// the check owns whatever it reads, the members having been held to the shape already
 
 		validator(value as Resource), // ;(cast) a resource confirmed by isObject, checked field by field above

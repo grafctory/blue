@@ -165,6 +165,7 @@ describe("eager", () => {
 		it("reports shapes embedding each other once both are resolved", async () => {
 
 			function Left(): ResourceShape { return resource({ right: optional(Right) }); }
+
 			function Right(): ResourceShape { return resource({ left: optional(Left) }); }
 
 			expect(eager(Left).kind).toBe("resource"); // the cycle is closed by the definition resolved last
@@ -185,6 +186,7 @@ describe("eager", () => {
 		it("reports a cycle closed through an inherited member", async () => {
 
 			function Base(): ResourceShape { return resource({ child: optional(Derived) }); }
+
 			function Derived(): ResourceShape { return resource(Base, {}); }
 
 			expect(() => eager(Derived)).toThrow(TraceError);
@@ -212,7 +214,8 @@ describe("eager", () => {
 
 		it("accepts a link to a shape embedding the linking one", async () => {
 
-			function Linking(): ResourceShape { return resource({ id: id(), to: optional(reference(Embedding))}); }
+			function Linking(): ResourceShape { return resource({ id: id(), to: optional(reference(Embedding)) }); }
+
 			function Embedding(): ResourceShape { return resource({ linking: optional(Linking) }); }
 
 			expect(eager(Linking).kind).toBe("resource");
@@ -979,7 +982,10 @@ describe("effective", () => {
 
 				it("carries the bounds through where every alternative survives", async () => {
 
-					expect(range(effective(shape, probe(["value"], ["min"])))).toMatchObject({ minCount: 1, maxCount: 1 });
+					expect(range(effective(shape, probe(["value"], ["min"])))).toMatchObject({
+						minCount: 1,
+						maxCount: 1
+					});
 
 				});
 
@@ -1352,7 +1358,9 @@ describe("items", () => {
 
 		const rows = [{ n: "first" }];
 
-		expect(items<typeof Catalogue, { members: { "n=label": {} } }>({ members: rows }, { members: { "n=label": {} } }))
+		expect(items<typeof Catalogue, {
+			members: { "n=label": {} }
+		}>({ members: rows }, { members: { "n=label": {} } }))
 			.toBe(rows);
 
 	});

@@ -106,7 +106,7 @@ describe("string", () => {
 
 	test("enumerated StringShape → admitted values", () => {
 
-		const shape=string({ in: ["active", "closed"] });
+		const shape = string({ in: ["active", "closed"] });
 
 		expectTypeOf<State<typeof shape>>().toEqualTypeOf<"active" | "closed">();
 
@@ -114,7 +114,7 @@ describe("string", () => {
 
 	test("bare value → admitted value", () => {
 
-		const shape=string("active");
+		const shape = string("active");
 
 		expectTypeOf(shape).toEqualTypeOf<StringShape<"active", undefined>>();
 		expectTypeOf<State<typeof shape>>().toEqualTypeOf<"active">();
@@ -123,7 +123,7 @@ describe("string", () => {
 
 	test("bare values → admitted values", () => {
 
-		const shape=string("active", "closed");
+		const shape = string("active", "closed");
 
 		expectTypeOf<State<typeof shape>>().toEqualTypeOf<"active" | "closed">();
 
@@ -131,8 +131,8 @@ describe("string", () => {
 
 	test("unenumerated bare values → string", () => {
 
-		const values: readonly string[]=["active", "closed"];
-		const shape=string(...values);
+		const values: readonly string[] = ["active", "closed"];
+		const shape = string(...values);
 
 		expectTypeOf<State<typeof shape>>().toEqualTypeOf<string>();
 
@@ -140,7 +140,7 @@ describe("string", () => {
 
 	test("enumerated shorthand → admitted values", () => {
 
-		const shape=tag({ in: ["en", "it"] });
+		const shape = tag({ in: ["en", "it"] });
 
 		expectTypeOf<State<typeof shape>>().toEqualTypeOf<"en" | "it">();
 
@@ -148,7 +148,7 @@ describe("string", () => {
 
 	test("open StringShape → string", () => {
 
-		const shape=string({ minLength: 1, pattern: /^\S+$/ });
+		const shape = string({ minLength: 1, pattern: /^\S+$/ });
 
 		expectTypeOf<State<typeof shape>>().toEqualTypeOf<string>();
 
@@ -156,7 +156,7 @@ describe("string", () => {
 
 	test("empty enumeration → string", () => {
 
-		const shape=string({ in: [] });
+		const shape = string({ in: [] });
 
 		expectTypeOf<State<typeof shape>>().toEqualTypeOf<string>();
 
@@ -164,8 +164,8 @@ describe("string", () => {
 
 	test("unenumerated values → string", () => {
 
-		const values: readonly string[]=["active", "closed"];
-		const shape=string({ in: values });
+		const values: readonly string[] = ["active", "closed"];
+		const shape = string({ in: values });
 
 		expectTypeOf<State<typeof shape>>().toEqualTypeOf<string>();
 
@@ -173,8 +173,8 @@ describe("string", () => {
 
 	test("stated values → admitted values", () => {
 
-		const values: readonly ("active" | "closed")[]=["active", "closed"];
-		const shape=string({ in: values });
+		const values: readonly ("active" | "closed")[] = ["active", "closed"];
+		const shape = string({ in: values });
 
 		expectTypeOf<State<typeof shape>>().toEqualTypeOf<"active" | "closed">();
 
@@ -182,7 +182,7 @@ describe("string", () => {
 
 	test("enumerated shape → open constraints", () => {
 
-		const shape=string({ in: ["active", "closed"], minLength: 1 });
+		const shape = string({ in: ["active", "closed"], minLength: 1 });
 
 		expectTypeOf(shape.minLength).toEqualTypeOf<undefined | number>();
 
@@ -190,7 +190,7 @@ describe("string", () => {
 
 	test("built shape → pattern source", () => {
 
-		const shape=string({ pattern: /^\S+$/ });
+		const shape = string({ pattern: /^\S+$/ });
 
 		expectTypeOf(shape.pattern).toEqualTypeOf<undefined | string>();
 
@@ -199,7 +199,7 @@ describe("string", () => {
 	test("refuses a narrowing claim outside the constraints", () => {
 
 		// @ts-expect-error - the state is stated through the constraints, not on its own
-		const shape=string<"active" | "closed">();
+		const shape = string<"active" | "closed">();
 
 		expectTypeOf<State<typeof shape>>().toEqualTypeOf<string>();
 
@@ -208,7 +208,7 @@ describe("string", () => {
 	test("refuses values the enumeration omits", () => {
 
 		// @ts-expect-error - the stated enumeration doesn't admit the supplied values
-		const shape=string<{ readonly in: readonly ["active", "closed"] }>({ in: ["active"] });
+		const shape = string<{ readonly in: readonly ["active", "closed"] }>({ in: ["active"] });
 
 		expectTypeOf<State<typeof shape>>().toEqualTypeOf<"active" | "closed">();
 
@@ -218,7 +218,7 @@ describe("string", () => {
 
 describe("members", () => {
 
-	const Ticket=resource({
+	const Ticket = resource({
 		title: required(text()),
 		status: optional(string({ in: ["open", "closed"] })),
 		labels: multiple(tag({ in: ["en", "it"] })),
@@ -236,7 +236,7 @@ describe("members", () => {
 
 	test("carries the admitted values through inheritance", () => {
 
-		const Open=resource(Ticket, { status: required(string({ in: ["open"] })) });
+		const Open = resource(Ticket, { status: required(string({ in: ["open"] })) });
 
 		expectTypeOf<State<typeof Open>["status"]>().toEqualTypeOf<"open">();
 
@@ -246,12 +246,12 @@ describe("members", () => {
 
 describe("tagged unions", () => {
 
-	const Ticket=union(
+	const Ticket = union(
 		resource({ status: required(string({ in: ["open"] })), opened: required(instant()) }),
 		resource({ status: required(string({ in: ["closed"] })), closed: required(instant()) })
 	);
 
-	type Value=State<typeof Ticket>
+	type Value = State<typeof Ticket>
 
 	test("tags each alternative with the value it admits", () => {
 

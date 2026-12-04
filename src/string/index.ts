@@ -441,7 +441,7 @@ export function string<const V extends readonly string[]>(...values: V): StringS
  */
 export function string(...args: readonly (string | StringConstraints)[]): StringShape {
 
-	const [head]=args;
+	const [head] = args;
 
 	return assemble<string>(isString(head) ? { in: args.filter(isString) } : { ...head });
 

@@ -81,12 +81,12 @@
     "proof": "ush up npx typedoc --watch + ush ws --open docs"
   },
   "dependencies": {
-    "@grafctory/core": "^0.14.0",
-    "@grafctory/qest": "^0.15.0",
+    "@grafctory/core": "^0.15.0",
+    "@grafctory/qest": "^0.16.0",
     "json-schema-typed": "^9.0.0"
   },
   "devDependencies": {
-    "@grafctory/rack": "^0.8.0",
+    "@grafctory/rack": "^0.8.3",
     "typedoc": "^0.28.20",
     "typescript": "^6.0.3",
     "vitest": "^4.0.13"

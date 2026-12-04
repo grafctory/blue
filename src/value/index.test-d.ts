@@ -39,7 +39,7 @@ import {
 } from "./index.js";
 
 
-type LabelShape={
+type LabelShape = {
 
 	readonly kind: "resource",
 	readonly classes: readonly Reference[],
@@ -51,15 +51,15 @@ type LabelShape={
 
 }
 
-type LabelState={ readonly label: string }
+type LabelState = { readonly label: string }
 
 
-type Singular={ readonly [tag: Tag]: string }
+type Singular = { readonly [tag: Tag]: string }
 
-type Plural={ readonly [tag: Tag]: readonly string[] }
+type Plural = { readonly [tag: Tag]: readonly string[] }
 
 
-type UniqueShape=DictionaryShape & { readonly uniqueLang: true }
+type UniqueShape = DictionaryShape & { readonly uniqueLang: true }
 
 const Member = resource({ id: id(), label: required(string()) });
 const Note = resource({ text: required(string()) });
@@ -643,7 +643,9 @@ describe("Slice", () => {
 		expectTypeOf<{ items: {} }>().toExtend<Slice<Lazy<ResourceShape>, { items: {} }>>();
 		expectTypeOf<{ items: { label: {}, "~label": "x", "#": 10 } }>()
 			.toExtend<Slice<Lazy<ResourceShape>, { items: { label: {}, "~label": "x", "#": 10 } }>>();
-		expectTypeOf<{ items: { "n=label": {} } }>().toExtend<Slice<Lazy<ResourceShape>, { items: { "n=label": {} } }>>();
+		expectTypeOf<{ items: { "n=label": {} } }>().toExtend<Slice<Lazy<ResourceShape>, {
+			items: { "n=label": {} }
+		}>>();
 	});
 
 	it("should hold the model to a single property for the erased shape", async () => {
@@ -706,7 +708,9 @@ describe("Items", () => {
 	});
 
 	it("should admit the items of any shape under the erased shape and model", async () => {
-		expectTypeOf<Items<typeof Catalogue, { members: { label: {} } }>>().toExtend<Items<Lazy<ResourceShape>, Template>>();
+		expectTypeOf<Items<typeof Catalogue, {
+			members: { label: {} }
+		}>>().toExtend<Items<Lazy<ResourceShape>, Template>>();
 		expectTypeOf<Items<typeof Catalogue, { members: { "n=label": {} } }>>()
 			.toExtend<Items<Lazy<ResourceShape>, Template>>();
 	});

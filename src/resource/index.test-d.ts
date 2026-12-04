@@ -35,16 +35,16 @@ import {
 } from "./index.js";
 
 
-type LabelState={ readonly label: string }
+type LabelState = { readonly label: string }
 
 
 describe("inheritance", () => {
 
 	test("accumulates a chain of extended shapes", () => {
 
-		const top=resource({ top: required(string()) });
-		const middle=resource(top, { middle: required(string()) });
-		const bottom=resource(middle, { bottom: required(string()) });
+		const top = resource({ top: required(string()) });
+		const middle = resource(top, { middle: required(string()) });
+		const bottom = resource(middle, { bottom: required(string()) });
 
 		expectTypeOf<State<typeof bottom>>().toEqualTypeOf<{
 			readonly top: string,
@@ -56,10 +56,10 @@ describe("inheritance", () => {
 
 	test("admits a shape reached along two paths", () => {
 
-		const apex=resource({ apex: required(string()) });
-		const left=resource(apex, { left: required(string()) });
-		const right=resource(apex, { right: required(string()) });
-		const base=resource(left, right, {});
+		const apex = resource({ apex: required(string()) });
+		const left = resource(apex, { left: required(string()) });
+		const right = resource(apex, { right: required(string()) });
+		const base = resource(left, right, {});
 
 		expectTypeOf<State<typeof base>["apex"]>().toEqualTypeOf<string>();
 		expectTypeOf<State<typeof base>["left"]>().toEqualTypeOf<string>();
@@ -69,8 +69,8 @@ describe("inheritance", () => {
 
 	test("admits the same shape extended twice", () => {
 
-		const parent=resource({ shared: required(string()) });
-		const child=resource(parent, parent, {});
+		const parent = resource({ shared: required(string()) });
+		const child = resource(parent, parent, {});
 
 		expectTypeOf<State<typeof child>["shared"]>().toEqualTypeOf<string>();
 
@@ -78,9 +78,9 @@ describe("inheritance", () => {
 
 	test("admits a member two parents agree on", () => {
 
-		const left=resource({ shared: required(string()) });
-		const right=resource({ shared: required(string()) });
-		const child=resource(left, right, {});
+		const left = resource({ shared: required(string()) });
+		const right = resource({ shared: required(string()) });
+		const child = resource(left, right, {});
 
 		expectTypeOf<State<typeof child>["shared"]>().toEqualTypeOf<string>();
 
@@ -88,11 +88,11 @@ describe("inheritance", () => {
 
 	test("inherits the tighter cardinality where two parents give different ones", () => {
 
-		const left=resource({ shared: required(string()) });
-		const right=resource({ shared: optional(string()) });
+		const left = resource({ shared: required(string()) });
+		const right = resource({ shared: optional(string()) });
 
-		const lr=resource(left, right, {});
-		const rl=resource(right, left, {});
+		const lr = resource(left, right, {});
+		const rl = resource(right, left, {});
 
 		expectTypeOf<State<typeof lr>["shared"]>().toEqualTypeOf<string>();
 		expectTypeOf<State<typeof rl>["shared"]>().toEqualTypeOf<string>();
@@ -101,9 +101,9 @@ describe("inheritance", () => {
 
 	test("voids a member two parents give cardinalities of different arity", () => {
 
-		const left=resource({ shared: required(string()) });
-		const right=resource({ shared: multiple(string()) });
-		const child=resource(left, right, {});
+		const left = resource({ shared: required(string()) });
+		const right = resource({ shared: multiple(string()) });
+		const child = resource(left, right, {});
 
 		expectTypeOf<State<typeof child>["shared"]>().toBeNever();
 
@@ -111,26 +111,26 @@ describe("inheritance", () => {
 
 	describe("members stated by several parents", () => {
 
-		const concept=resource({ prefLabel: required(string()) });
-		const topic=resource(concept, { id: id(), label: required(string()) });
-		const unrelated=resource({ code: required(string()) });
+		const concept = resource({ prefLabel: required(string()) });
+		const topic = resource(concept, { id: id(), label: required(string()) });
+		const unrelated = resource({ code: required(string()) });
 
-		const narrower=resource({ subject: multiple(reference(topic)) });
-		const wider=resource({ subject: multiple(reference(concept)) });
-		const other=resource({ subject: multiple(reference(unrelated)) });
+		const narrower = resource({ subject: multiple(reference(topic)) });
+		const wider = resource({ subject: multiple(reference(concept)) });
+		const other = resource({ subject: multiple(reference(unrelated)) });
 
 		// the state of a link is its IRI whatever the target, so the target reached is told by the members a nested
 		// template asks of it, which the state carries only where the shape the link names declares them
 
-		type Topical={ subject: { id: {}, label: {} } }
-		type Both={ subject: { label: {}, code: {} } }
+		type Topical = { subject: { id: {}, label: {} } }
+		type Both = { subject: { label: {}, code: {} } }
 
-		type Subject<R extends { readonly subject?: readonly unknown[] }>=NonNullable<R["subject"]>[number]
+		type Subject<R extends { readonly subject?: readonly unknown[] }> = NonNullable<R["subject"]>[number]
 
 		test("inherits the narrowest member whatever the order the parents are listed in", () => {
 
-			const ab=resource(narrower, wider, {});
-			const ba=resource(wider, narrower, {});
+			const ab = resource(narrower, wider, {});
+			const ba = resource(wider, narrower, {});
 
 			expectTypeOf<Subject<Match<typeof ab, Topical>>>()
 				.toEqualTypeOf<{ readonly id: Reference, readonly label: string }>();
@@ -141,11 +141,11 @@ describe("inheritance", () => {
 
 		test("inherits the member of the parent narrowing every other whatever its position", () => {
 
-			const narrowest=resource({ subject: multiple(reference(resource(topic, unrelated, {}))) });
+			const narrowest = resource({ subject: multiple(reference(resource(topic, unrelated, {}))) });
 
-			const first=resource(narrowest, narrower, other, {});
-			const middle=resource(narrower, narrowest, other, {});
-			const last=resource(narrower, other, narrowest, {});
+			const first = resource(narrowest, narrower, other, {});
+			const middle = resource(narrower, narrowest, other, {});
+			const last = resource(narrower, other, narrowest, {});
 
 			expectTypeOf<Subject<Match<typeof first, Both>>>()
 				.toEqualTypeOf<{ readonly label: string, readonly code: string }>();
@@ -158,7 +158,7 @@ describe("inheritance", () => {
 
 		test("voids a member two parents give unrelated reference targets", () => {
 
-			const child=resource(narrower, other, {});
+			const child = resource(narrower, other, {});
 
 			expectTypeOf<State<typeof child>["subject"]>().toBeNever();
 
@@ -166,7 +166,7 @@ describe("inheritance", () => {
 
 		test("retains a redeclaration narrowing every parent, unrelated ones included", () => {
 
-			const child=resource(narrower, other, { subject: multiple(reference(resource(topic, unrelated, {}))) });
+			const child = resource(narrower, other, { subject: multiple(reference(resource(topic, unrelated, {}))) });
 
 			expectTypeOf<Subject<Match<typeof child, Both>>>()
 				.toEqualTypeOf<{ readonly label: string, readonly code: string }>();
@@ -175,7 +175,7 @@ describe("inheritance", () => {
 
 		test("voids a redeclaration narrowing only some of the parents", () => {
 
-			const child=resource(narrower, other, { subject: multiple(reference(topic)) });
+			const child = resource(narrower, other, { subject: multiple(reference(topic)) });
 
 			expectTypeOf<State<typeof child>["subject"]>().toBeNever();
 
@@ -185,9 +185,9 @@ describe("inheritance", () => {
 
 	test("voids a member two parents give incompatible ranges", () => {
 
-		const left=resource({ shared: required(string()) });
-		const right=resource({ shared: required(number()) });
-		const child=resource(left, right, {});
+		const left = resource({ shared: required(string()) });
+		const right = resource({ shared: required(number()) });
+		const child = resource(left, right, {});
 
 		expectTypeOf<State<typeof child>["shared"]>().toBeNever();
 
@@ -195,8 +195,8 @@ describe("inheritance", () => {
 
 	test("narrows a member the child redeclares", () => {
 
-		const parent=resource({ shared: optional(string()) });
-		const child=resource(parent, { shared: required(string()) });
+		const parent = resource({ shared: optional(string()) });
+		const child = resource(parent, { shared: required(string()) });
 
 		expectTypeOf<State<typeof child>["shared"]>().toEqualTypeOf<string>();
 
@@ -204,9 +204,9 @@ describe("inheritance", () => {
 
 	test("carries a member an extending shape narrows down to the ones extending it", () => {
 
-		const top=resource({ shared: optional(string()) });
-		const middle=resource(top, { shared: required(string()) });
-		const bottom=resource(middle, {});
+		const top = resource({ shared: optional(string()) });
+		const middle = resource(top, { shared: required(string()) });
+		const bottom = resource(middle, {});
 
 		expectTypeOf<State<typeof bottom>["shared"]>().toEqualTypeOf<string>();
 
@@ -214,8 +214,8 @@ describe("inheritance", () => {
 
 	test("voids an upper bound the child tightens across arity", () => {
 
-		const parent=resource({ shared: multiple(string()) });
-		const child=resource(parent, { shared: required(string()) });
+		const parent = resource({ shared: multiple(string()) });
+		const child = resource(parent, { shared: required(string()) });
 
 		expectTypeOf<State<typeof child>["shared"]>().toBeNever();
 
@@ -223,8 +223,8 @@ describe("inheritance", () => {
 
 	test("admits a lower bound the child raises within a scalar arity", () => {
 
-		const parent=resource({ shared: optional(string()) });
-		const child=resource(parent, { shared: required(string()) });
+		const parent = resource({ shared: optional(string()) });
+		const child = resource(parent, { shared: required(string()) });
 
 		expectTypeOf<State<typeof child>["shared"]>().toEqualTypeOf<string>();
 
@@ -232,8 +232,8 @@ describe("inheritance", () => {
 
 	test("admits a lower bound the child raises", () => {
 
-		const parent=resource({ shared: multiple(string()) });
-		const child=resource(parent, { shared: nonempty(string()) });
+		const parent = resource({ shared: multiple(string()) });
+		const child = resource(parent, { shared: nonempty(string()) });
 
 		expectTypeOf<State<typeof child>["shared"]>().toEqualTypeOf<readonly [string, ...string[]]>();
 
@@ -241,8 +241,8 @@ describe("inheritance", () => {
 
 	test("voids a member the child relaxes", () => {
 
-		const parent=resource({ shared: required(string()) });
-		const child=resource(parent, { shared: optional(string()) });
+		const parent = resource({ shared: required(string()) });
+		const child = resource(parent, { shared: optional(string()) });
 
 		expectTypeOf<State<typeof child>["shared"]>().toBeNever();
 
@@ -250,8 +250,8 @@ describe("inheritance", () => {
 
 	test("voids a member the child retypes", () => {
 
-		const parent=resource({ shared: required(string()) });
-		const child=resource(parent, { shared: required(number()) });
+		const parent = resource({ shared: required(string()) });
+		const child = resource(parent, { shared: required(number()) });
 
 		expectTypeOf<State<typeof child>["shared"]>().toBeNever();
 
@@ -259,8 +259,8 @@ describe("inheritance", () => {
 
 	test("voids a cardinality the child widens", () => {
 
-		const parent=resource({ shared: required(string()) });
-		const child=resource(parent, { shared: multiple(string()) });
+		const parent = resource({ shared: required(string()) });
+		const child = resource(parent, { shared: multiple(string()) });
 
 		expectTypeOf<State<typeof child>["shared"]>().toBeNever();
 
@@ -268,9 +268,9 @@ describe("inheritance", () => {
 
 	test("voids a range the child swaps for another kind", () => {
 
-		const target=resource({ id: id() });
-		const parent=resource({ shared: required(string()) });
-		const child=resource(parent, { shared: required(reference(target)) });
+		const target = resource({ id: id() });
+		const parent = resource({ shared: required(string()) });
+		const child = resource(parent, { shared: required(reference(target)) });
 
 		expectTypeOf<State<typeof child>["shared"]>().toBeNever();
 
@@ -278,8 +278,8 @@ describe("inheritance", () => {
 
 	test("voids a member kind the child swaps", () => {
 
-		const parent=resource({ shared: required(string()) });
-		const child=resource(parent, { shared: id() });
+		const parent = resource({ shared: required(string()) });
+		const child = resource(parent, { shared: id() });
 
 		expectTypeOf<State<typeof child>["shared"]>().toBeNever();
 
@@ -287,11 +287,11 @@ describe("inheritance", () => {
 
 	test("voids a grandparent constraint an extending shape relaxes", () => {
 
-		const first=resource({ shared: required(string()) });
-		const second=resource({ other: optional(string()) });
+		const first = resource({ shared: required(string()) });
+		const second = resource({ other: optional(string()) });
 
-		const middle=resource(first, second, {});
-		const bottom=resource(middle, { shared: optional(string()) });
+		const middle = resource(first, second, {});
+		const bottom = resource(middle, { shared: optional(string()) });
 
 		expectTypeOf<State<typeof bottom>["shared"]>().toBeNever();
 
@@ -299,8 +299,8 @@ describe("inheritance", () => {
 
 	test("admits a member the child redeclares identically", () => {
 
-		const parent=resource({ shared: required(string()) });
-		const child=resource(parent, { shared: required(string()) });
+		const parent = resource({ shared: required(string()) });
+		const child = resource(parent, { shared: required(string()) });
 
 		expectTypeOf<State<typeof child>["shared"]>().toEqualTypeOf<string>();
 
@@ -308,8 +308,8 @@ describe("inheritance", () => {
 
 	test("admits a member the child adds", () => {
 
-		const parent=resource({ inherited: required(string()) });
-		const child=resource(parent, { own: optional(string()) });
+		const parent = resource({ inherited: required(string()) });
+		const child = resource(parent, { own: optional(string()) });
 
 		expectTypeOf<State<typeof child>["own"]>().toEqualTypeOf<undefined | string>();
 
@@ -337,13 +337,13 @@ describe("inheritance", () => {
 
 	test("resolves eager and lazy parents alike", () => {
 
-		const eager=resource({ eager: required(string()) });
+		const eager = resource({ eager: required(string()) });
 
 		function lazy() {
 			return resource({ lazy: required(string()) });
 		}
 
-		const child=resource(eager, lazy, { own: required(string()) });
+		const child = resource(eager, lazy, { own: required(string()) });
 
 		expectTypeOf<State<typeof child>>().toEqualTypeOf<{
 			readonly eager: string,
@@ -360,7 +360,7 @@ describe("factories", () => {
 	describe("resource", () => {
 
 		test("infers the instance type from its members", () => {
-			const shape=resource({ id: id(), type: typed(), label: required(string()) });
+			const shape = resource({ id: id(), type: typed(), label: required(string()) });
 
 			expectTypeOf<State<typeof shape>>().toEqualTypeOf<{
 				readonly id: Reference,
@@ -370,7 +370,7 @@ describe("factories", () => {
 		});
 
 		test("empty members → empty instance", () => {
-			const shape=resource({});
+			const shape = resource({});
 
 			expectTypeOf<State<typeof shape>>().toEqualTypeOf<{}>();
 		});
@@ -382,13 +382,13 @@ describe("factories", () => {
 
 
 		test("merges the state of an extended shape into the instance", () => {
-			const shape=resource(resource({ id: id() }), { label: required(string()) });
+			const shape = resource(resource({ id: id() }), { label: required(string()) });
 
 			expectTypeOf<State<typeof shape>>().toEqualTypeOf<{ readonly id: Reference, readonly label: string }>();
 		});
 
 		test("merges the state of every extended shape", () => {
-			const shape=resource(
+			const shape = resource(
 				resource({ id: id() }),
 				resource({ type: typed() }),
 				{ label: required(string()) }
@@ -402,20 +402,20 @@ describe("factories", () => {
 		});
 
 		test("resolves a lazy extended shape", () => {
-			const base=resource({ id: id() });
-			const shape=resource(() => base, { label: required(string()) });
+			const base = resource({ id: id() });
+			const shape = resource(() => base, { label: required(string()) });
 
 			expectTypeOf<State<typeof shape>>().toEqualTypeOf<{ readonly id: Reference, readonly label: string }>();
 		});
 
 		test("accepts constraints ahead of the members", () => {
-			const shape=resource(resource({ id: id() }), {}, { label: required(string()) });
+			const shape = resource(resource({ id: id() }), {}, { label: required(string()) });
 
 			expectTypeOf<State<typeof shape>>().toEqualTypeOf<{ readonly id: Reference, readonly label: string }>();
 		});
 
 		test("resolves a lazy property range", () => {
-			const shape=resource({ label: required(() => string()) });
+			const shape = resource({ label: required(() => string()) });
 
 			expectTypeOf<State<typeof shape>>().toEqualTypeOf<LabelState>();
 		});
@@ -424,22 +424,22 @@ describe("factories", () => {
 
 			// the value cycle blocks inference, so each shape states its own type; the state stays derived
 
-			type LeftShape={
+			type LeftShape = {
 				readonly kind: "resource",
 				readonly classes: readonly Reference[],
 				readonly parents: [],
 				readonly members: { readonly right: Property<() => RightShape, 1, 1> }
 			}
 
-			type RightShape={
+			type RightShape = {
 				readonly kind: "resource",
 				readonly classes: readonly Reference[],
 				readonly parents: [],
 				readonly members: { readonly left: Property<() => LeftShape, 1, 1> }
 			}
 
-			const left: LeftShape=resource({ right: required(() => right) });
-			const right: RightShape=resource({ left: required(() => left) });
+			const left: LeftShape = resource({ right: required(() => right) });
+			const right: RightShape = resource({ left: required(() => left) });
 
 			expectTypeOf<State<typeof left>["right"]["left"]["right"]>().toEqualTypeOf<State<typeof right>>();
 
@@ -544,12 +544,12 @@ describe("factories", () => {
 
 		test("carries a constraint from a grandparent reached through one of two parents", () => {
 
-			const first=resource({ shared: optional(string()) });
-			const second=resource({ other: optional(string()) });
+			const first = resource({ shared: optional(string()) });
+			const second = resource({ other: optional(string()) });
 
-			const middle=resource(first, second, {});
+			const middle = resource(first, second, {});
 
-			const bottom=resource(middle, { shared: required(string()) });
+			const bottom = resource(middle, { shared: required(string()) });
 
 			expectTypeOf<State<typeof bottom>["shared"]>().toEqualTypeOf<string>();
 			expectTypeOf<State<typeof bottom>["other"]>().toEqualTypeOf<undefined | string>();
@@ -558,11 +558,11 @@ describe("factories", () => {
 
 		test("admits an inherited reference repointed at a refining shape", () => {
 
-			const target=resource({ id: id() });
-			const refining=resource(target, { extra: required(string()) });
+			const target = resource({ id: id() });
+			const refining = resource(target, { extra: required(string()) });
 
-			const parent=resource({ link: required(reference(target)) });
-			const child=resource(parent, { link: required(reference(refining)) });
+			const parent = resource({ link: required(reference(target)) });
+			const child = resource(parent, { link: required(reference(refining)) });
 
 			expectTypeOf<State<typeof child>["link"]>().toEqualTypeOf<Reference>();
 
@@ -574,7 +574,7 @@ describe("factories", () => {
 				return resource({ id: id() });
 			}
 
-			const shape=resource({
+			const shape = resource({
 
 				one: required(string()),
 				zeroOrOne: optional(string()),
@@ -614,38 +614,38 @@ describe("factories", () => {
 		});
 
 		test("inherits the state of an extended shape stated alone", () => {
-			const shape=resource(resource({ id: id(), label: required(string()) }));
+			const shape = resource(resource({ id: id(), label: required(string()) }));
 
 			expectTypeOf<State<typeof shape>>().toEqualTypeOf<{ readonly id: Reference, readonly label: string }>();
 		});
 
 		test("inherits the state of a lazy extended shape stated alone", () => {
-			const base=resource({ id: id(), label: required(string()) });
-			const shape=resource(() => base);
+			const base = resource({ id: id(), label: required(string()) });
+			const shape = resource(() => base);
 
 			expectTypeOf<State<typeof shape>>().toEqualTypeOf<{ readonly id: Reference, readonly label: string }>();
 		});
 
 		test("inherits the state of extended shapes followed by constraints alone", () => {
-			const shape=resource(resource({ id: id() }), { class: "https://schema.org/Product" });
+			const shape = resource(resource({ id: id() }), { class: "https://schema.org/Product" });
 
 			expectTypeOf<State<typeof shape>>().toEqualTypeOf<{ readonly id: Reference }>();
 		});
 
 		test("constraints alone → empty instance", () => {
-			const shape=resource({ class: "https://schema.org/Product" });
+			const shape = resource({ class: "https://schema.org/Product" });
 
 			expectTypeOf<State<typeof shape>>().toEqualTypeOf<{}>();
 		});
 
 		test("no declaration → empty instance", () => {
-			const shape=resource();
+			const shape = resource();
 
 			expectTypeOf<State<typeof shape>>().toEqualTypeOf<{}>();
 		});
 
 		test("reads a member named like a constraint as a member", () => {
-			const shape=resource(resource({ id: id() }), { name: required(string()) });
+			const shape = resource(resource({ id: id() }), { name: required(string()) });
 
 			expectTypeOf<State<typeof shape>>().toEqualTypeOf<{ readonly id: Reference, readonly name: string }>();
 		});
@@ -710,7 +710,10 @@ describe("factories", () => {
 
 		test("property → accepts constraints after the range", () => {
 			expectTypeOf(property(string(), { foreign: true, forward: "https://example.org/label", maxCount: 1 }))
-				.toEqualTypeOf<{ readonly foreign: true, readonly forward: "https://example.org/label" } & Property<StringShape<string, undefined>, undefined, 1>>();
+				.toEqualTypeOf<{
+					readonly foreign: true,
+					readonly forward: "https://example.org/label"
+				} & Property<StringShape<string, undefined>, undefined, 1>>();
 		});
 
 		test("property → rejects an unknown constraint", () => {

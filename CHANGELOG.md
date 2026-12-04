@@ -12,6 +12,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking**: Upgrade `@grafctory/core` to `^0.15.0` and `@grafctory/qest` to `^0.16.0`; projects using Core or Qest
+  alongside this package raise their own `@grafctory/core` and `@grafctory/qest` dependencies to `^0.15.0` and
+  `^0.16.0` as well, so that both packages share a single copy of each
 - **Breaking**: Close the template validation scope by default, so a template validated with no bounds may ask only for
   the values a resource holds singly, and for links as the identifiers naming their targets; state `depth` to admit link
   traversal, `limit` to admit collections and `stats` to admit aggregate transforms, or `Infinity` to lift a bound

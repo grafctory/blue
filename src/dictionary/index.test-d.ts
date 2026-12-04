@@ -69,7 +69,10 @@ describe("dictionary", () => {
 
 	test("stated arity survives the other constraints", () => {
 
-		const unique = dictionary(string({ minLength: 1 }), { uniqueLang: true, languageIn: [assert("en", isTagRange)] });
+		const unique = dictionary(string({ minLength: 1 }), {
+			uniqueLang: true,
+			languageIn: [assert("en", isTagRange)]
+		});
 
 		expectTypeOf<State<typeof unique>>().toEqualTypeOf<{ readonly [tag: Tag]: string }>();
 

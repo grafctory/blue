@@ -401,7 +401,10 @@ describe("schema", () => {
 
 			}, {
 
-				label: required(text, { name: { en: "Title", it: "Titolo" }, description: { en: "The name", it: "Il nome" } })
+				label: required(text, {
+					name: { en: "Title", it: "Titolo" },
+					description: { en: "The name", it: "Il nome" }
+				})
 
 			}))).toMatchObject({
 
@@ -687,7 +690,10 @@ describe("model", () => {
 			const one = resource({ class: ex.One }, { id: id() });
 			const two = resource({ class: ex.Two }, { id: id() });
 
-			const shape = resource({ class: ex.Kind }, { id: id(), value: optional(union(reference(one), reference(two))) });
+			const shape = resource({ class: ex.Kind }, {
+				id: id(),
+				value: optional(union(reference(one), reference(two)))
+			});
 
 			expect(classes(model(shape))).toEqual([ex.Kind, ex.One, ex.Two]);
 
@@ -913,7 +919,7 @@ describe("validate", () => {
 			["a set", new Set()],
 			["an error", new Error("boom")],
 			["an object of no prototype", Object.create(null)],
-			["an instance of a class", new (class { name = "Widget"; })()]
+			["an instance of a class", new (class {name = "Widget";})()]
 		])("refuses %s in place of a resource", async (_label, stated) => {
 
 			expect(trace(validate(stated, { shape }))).toBeDefined();
@@ -992,7 +998,11 @@ describe("validate", () => {
 			const Inner = resource({ label: optional(string()) });
 			const nested = resource({ child: optional(reference(Inner)) });
 
-			expect(trace(validate({ child: { "bad-key": "x" } }, { shape: nested, model: true, depth: 1 }))).toBeDefined();
+			expect(trace(validate({ child: { "bad-key": "x" } }, {
+				shape: nested,
+				model: true,
+				depth: 1
+			}))).toBeDefined();
 			expect(trace(validate({ child: new Date() }, { shape: nested }))).toBeDefined();
 
 		});
@@ -1066,7 +1076,10 @@ describe("validate", () => {
 
 		it("keys the trace by the member at fault rather than by the resource", async () => {
 
-			expect(trace(validate({ id: "base:/products/1", name: 42 }, { shape: Product, model: { id: {}, name: {} } })))
+			expect(trace(validate({ id: "base:/products/1", name: 42 }, {
+				shape: Product,
+				model: { id: {}, name: {} }
+			})))
 				.toEqual([{ name: expect.anything() }]);
 
 		});
@@ -1355,7 +1368,10 @@ describe("validate", () => {
 
 			const scope = { depth: Infinity, limit: Infinity, stats: true };
 
-			expect(trace(validate({ items: { vendor: { name: {} }, tags: { "#": 0 } } }, { shape: Catalog, model: true, ...scope })))
+			expect(trace(validate({ items: { vendor: { name: {} }, tags: { "#": 0 } } }, {
+				shape: Catalog,
+				model: true, ...scope
+			})))
 				.toBeUndefined();
 
 			expect(trace(validate({ items: { "n=count:name": {} } }, { shape: Catalog, model: true, ...scope })))
@@ -1420,7 +1436,12 @@ describe("validate", () => {
 
 		it("leaves a single value alone, which nothing pages", async () => {
 
-			expect(value(validate({ name: {}, vendor: { name: {} } }, { shape: Product, model: true, depth: 1, limit: 10 })))
+			expect(value(validate({ name: {}, vendor: { name: {} } }, {
+				shape: Product,
+				model: true,
+				depth: 1,
+				limit: 10
+			})))
 				.toEqual({ name: {}, vendor: { name: {} } });
 
 		});

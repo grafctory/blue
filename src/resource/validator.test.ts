@@ -1654,7 +1654,12 @@ describe("validateTemplate", () => {
 
 		it("refuses two columns binding the same identifier", async () => {
 
-			const shape = resource({ items: multiple(reference(resource({ a: optional(string()), b: optional(string()) }))) });
+			const shape = resource({
+				items: multiple(reference(resource({
+					a: optional(string()),
+					b: optional(string())
+				})))
+			});
 
 			expect(validateOpen([{ items: { "x=a": {}, "x=b": {} } }], shape)).toBeDefined();
 
@@ -2381,7 +2386,11 @@ describe("validateTemplate", () => {
 
 		const shape = resource({ items: multiple(reference(Product)) });
 
-		const Node: ResourceShape = resource({ id: id(), name: optional(string()), next: optional(reference(() => Node)) });
+		const Node: ResourceShape = resource({
+			id: id(),
+			name: optional(string()),
+			next: optional(reference(() => Node))
+		});
 
 		it("admits the link left unexpanded at the last step", async () => {
 
@@ -2658,9 +2667,11 @@ describe("validateResult", () => {
 		// back where the template asks for it
 
 		const Vendors = resource({ id: id(), name: required(string()) });
-		const Held = resource({ id: id(), name: required(string()), held: multiple(reference(Vendors), {
-			foreign: true
-		}) });
+		const Held = resource({
+			id: id(), name: required(string()), held: multiple(reference(Vendors), {
+				foreign: true
+			})
+		});
 
 		it("admits a foreign member the template asked for", async () => {
 
