@@ -75,6 +75,10 @@ export { getShapeTarget } from "./accessors.js";
  * identifier alone and leaves the resource itself to be retrieved in its own right. The shape states what the target
  * is, so the constraints the target puts on its own identifiers bound the link as well.
  *
+ * > [!IMPORTANT]
+ * > A link is validated as an identifier only. Neither the existence nor the class of the resource it names is
+ * > checked. Whoever writes the link must make sure it names a resource of the stated target.
+ *
  * **Inheritance**
  *
  * Where a {@link resource!ResourceShape} extends the shapes it lists as `parents`, reference-valued members are merged

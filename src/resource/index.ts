@@ -692,6 +692,26 @@ export type PropertyConstraints<
 	 * > A foreign property is independent from a {@link reverse} mapping. A `reverse` mapping writes an actual inverse
 	 * > mapping; `foreign` exposes a read-only view over mappings another property owns and writes nothing on insert.
 	 *
+	 * > [!WARNING]
+	 * > The view returns every link stored under its mapping, whichever property wrote it. A property that writes its
+	 * > own links keeps them in its range. A foreign property writes none, so its range filters nothing. The mapping
+	 * > must therefore be written by the resources in the range alone. If other shapes write it too, their resources
+	 * > are returned as values of the foreign property as well, whatever the class they belong to.
+	 *
+	 * Pair a foreign property with the property that writes its links, and read that property's mapping in reverse:
+	 *
+	 * ```typescript
+	 * const Product = resource({
+	 *   id: id(),
+	 *   vendor: required(reference(() => Vendor), { forward: ex.vendor })
+	 * });
+	 *
+	 * const Vendor = resource({
+	 *   id: id(),
+	 *   products: multiple(reference(Product), { foreign: true, reverse: ex.vendor })
+	 * });
+	 * ```
+	 *
 	 * **Inheritance** — inherited; a child may state it where the parent leaves it unstated, never change it, so a
 	 * subtype may give up writing a member its supertype writes but never take up writing one left to the range.
 	 *
