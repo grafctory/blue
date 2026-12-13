@@ -143,8 +143,8 @@
  * A member reaching a resource is refined by re-pointing it at a shape extending the inherited target: the refinement
  * states what it adds alone, as the narrower target carries the inherited definition through its own parents, the
  * {@link ResourceConstraints.class | classes} it belongs to included, which every value the refined member admits is
- * held to. A {@link union!union | union}-valued member is refined by dropping alternatives and tightening the ones it
- * keeps, never by adding new ones.
+ * held to. A link stating no target may be re-pointed at any target. A {@link union!union | union}-valued member is
+ * refined by dropping alternatives and tightening the ones it keeps, never by adding new ones.
  *
  * A member embedding the same shape along every inheritance path keeps that shape as declared, as in a diamond
  * inheriting one declaration through two parents, so code comparing shapes by reference finds a single shape. A
@@ -174,7 +174,7 @@
 
 import type { Identifier, Lazy, Optional } from "@grafctory/core";
 import type { Namespace } from "@grafctory/core/resource";
-import { type Validator } from "@grafctory/core/trace";
+import type { Validator } from "@grafctory/core/trace";
 import type { Dictionary, Reference, Resource } from "@grafctory/qest/state";
 import type { Range, Shape } from "../value/index.js";
 import { assemble, declare } from "./assembler.js";
@@ -233,6 +233,7 @@ export {
  * - no two members may share a forward predicate, nor two a reverse predicate
  * - a member stating a reverse predicate must range over resources alone (references, embedded resources, or unions
  *   of them)
+ * - a captive member must not admit a link stating no target, whether alone or as a branch of a union
  *
  * @typeParam P The shapes extended, possibly deferred to break definition cycles
  * @typeParam M The members declared in the shape's own right
@@ -318,7 +319,7 @@ export type ResourceConstraints = {
 	 *
 	 * @see {@link https://www.w3.org/TR/shacl/#name SHACL § 2.3.2.1 sh:name and sh:description}
 	 */
-	readonly name?: string | Dictionary;
+	readonly name?: string | Dictionary
 
 	/**
 	 * Human-readable description of the shape.
@@ -335,7 +336,7 @@ export type ResourceConstraints = {
 	 *
 	 * @see {@link https://www.w3.org/TR/shacl/#name SHACL § 2.3.2.1 sh:name and sh:description}
 	 */
-	readonly description?: string | Dictionary;
+	readonly description?: string | Dictionary
 
 
 	/**
@@ -348,7 +349,7 @@ export type ResourceConstraints = {
 	 *
 	 * @defaultValue the {@link @grafctory/core!base | base} namespace (`base:/#`)
 	 */
-	readonly space?: Namespace;
+	readonly space?: Namespace
 
 	/**
 	 * Target class for resource instances.
@@ -365,7 +366,7 @@ export type ResourceConstraints = {
 	 *
 	 * @see {@link https://www.w3.org/TR/shacl/#targetClass SHACL § 2.1.3.2 sh:targetClass}
 	 */
-	readonly class?: Reference;
+	readonly class?: Reference
 
 
 	/**
@@ -394,7 +395,7 @@ export type ResourceConstraints = {
 	 * /departments/*                      → https://example.org/departments/sales/emea
 	 * ```
 	 */
-	readonly pattern?: string;
+	readonly pattern?: string
 
 	/**
 	 * Allowed resource {@link Id identifiers} (closed enumeration).
@@ -408,7 +409,7 @@ export type ResourceConstraints = {
 	 *
 	 * @see {@link https://www.w3.org/TR/shacl/#InConstraintComponent SHACL § 4.8.3 sh:in}
 	 */
-	readonly in?: readonly Reference[];
+	readonly in?: readonly Reference[]
 
 	/**
 	 * Resource {@link Id identifiers} a resource must be named by.
@@ -425,7 +426,7 @@ export type ResourceConstraints = {
 	 *
 	 * @see {@link https://www.w3.org/TR/shacl/#HasValueConstraintComponent SHACL § 4.8.2 sh:hasValue}
 	 */
-	readonly hasValue?: readonly Reference[];
+	readonly hasValue?: readonly Reference[]
 
 
 	/**
@@ -444,7 +445,7 @@ export type ResourceConstraints = {
 	 *
 	 * @see {@link https://www.w3.org/TR/shacl/#constraints SHACL § 2.1.1 Constraint Components}
 	 */
-	readonly validators?: readonly Validator<Resource>[];
+	readonly validators?: readonly Validator<Resource>[]
 
 }
 
@@ -508,7 +509,7 @@ export type Id = {
 	 *
 	 * @defaultValue `undefined` (`false`)
 	 */
-	readonly hidden?: boolean;
+	readonly hidden?: boolean
 
 }
 
@@ -539,7 +540,7 @@ export type Type = {
 	 *
 	 * @defaultValue `undefined` (`false`)
 	 */
-	readonly hidden?: boolean;
+	readonly hidden?: boolean
 
 }
 
@@ -653,7 +654,7 @@ export type PropertyConstraints<
 	 *
 	 * @see {@link https://www.w3.org/TR/shacl/#name SHACL § 2.3.2.1 sh:name and sh:description}
 	 */
-	readonly name?: string | Dictionary;
+	readonly name?: string | Dictionary
 
 	/**
 	 * Human-readable description of the property.
@@ -669,7 +670,7 @@ export type PropertyConstraints<
 	 *
 	 * @see {@link https://www.w3.org/TR/shacl/#name SHACL § 2.3.2.1 sh:name and sh:description}
 	 */
-	readonly description?: string | Dictionary;
+	readonly description?: string | Dictionary
 
 
 	/**
@@ -679,7 +680,7 @@ export type PropertyConstraints<
 	 *
 	 * @defaultValue `undefined` (`false`)
 	 */
-	readonly hidden?: boolean;
+	readonly hidden?: boolean
 
 	/**
 	 * Marks the property as owned by the resources in its range.
@@ -717,7 +718,7 @@ export type PropertyConstraints<
 	 *
 	 * @defaultValue `undefined` (`false`)
 	 */
-	readonly foreign?: boolean;
+	readonly foreign?: boolean
 
 	/**
 	 * Marks the resources in the property range as unable to outlive the resource declaring it.
@@ -731,12 +732,17 @@ export type PropertyConstraints<
 	 * > is rejected as a value is validated) and is always managed as part of the resource containing it; a captive
 	 * > resource has both and may be managed on its own, but does not survive the resource declaring the property.
 	 *
+	 * > [!WARNING]
+	 * > A captive member must link to resources its range describes, as the removal cascades along their shape. A link
+	 * > stating no target describes none, so the {@link resource} factory rejects a captive member holding one, alone
+	 * > or as a branch of a union. A range deferred to break a definition cycle is exempt from this check.
+	 *
 	 * **Inheritance** — inherited; a child may state it where the parent leaves it unstated, never change it, so a
 	 * subtype may bind the lifecycle of a member its supertype leaves free but never free one its supertype binds.
 	 *
 	 * @defaultValue `undefined` (`false`)
 	 */
-	readonly captive?: boolean;
+	readonly captive?: boolean
 
 
 	/**
@@ -758,7 +764,7 @@ export type PropertyConstraints<
 	 *
 	 * @see {@link https://www.w3.org/TR/json-ld11/#iris JSON-LD 1.1 § 3.2 IRIs}
 	 */
-	readonly forward?: M;
+	readonly forward?: M
 
 	/**
 	 * Maps the property to an absolute IRI for inverse mapping.
@@ -784,7 +790,7 @@ export type PropertyConstraints<
 	 *
 	 * @see {@link https://www.w3.org/TR/json-ld11/#reverse-properties JSON-LD 1.1 § 4.8 Reverse Properties}
 	 */
-	readonly reverse?: M;
+	readonly reverse?: M
 
 }
 
@@ -889,7 +895,8 @@ export function resource<I extends Parents>(
  * @throws {@link !TypeError TypeError} Where the identifier {@link ResourceConstraints.pattern | pattern} is malformed
  * @throws {@link @grafctory/core!TraceError | TraceError} Where a member fails to narrow the one it overrides, the
  *     extended shapes disagree on an inherited constraint, the merged shape states two identifiers, two types, or
- *     two members mapping to the same predicate, or a member admitting literals states a reverse mapping
+ *     two members mapping to the same predicate, a member admitting literals states a reverse mapping, or a captive
+ *     member admits links stating no target, since nothing would describe the resources its removal must cascade to
  */
 export function resource<I extends Parents, M extends Members>(
 	...args: [...inheritance: I, constraints: ResourceConstraints & { readonly kind?: never }, members: M]
@@ -911,7 +918,8 @@ export function resource<I extends Parents, M extends Members>(
  *
  * @throws {@link @grafctory/core!TraceError | TraceError} Where a member fails to narrow the one it overrides, the
  *     extended shapes disagree on an inherited constraint, the merged shape states two identifiers, two types, or
- *     two members mapping to the same predicate, or a member admitting literals states a reverse mapping
+ *     two members mapping to the same predicate, a member admitting literals states a reverse mapping, or a captive
+ *     member admits links stating no target, since nothing would describe the resources its removal must cascade to
  */
 export function resource<I extends Parents, M extends Members>(
 	...args: [...inheritance: I, members: M]
@@ -946,7 +954,7 @@ export function resource(...args: readonly unknown[]): ResourceShape {
  */
 export function id(constraints: {
 
-	readonly hidden?: boolean;
+	readonly hidden?: boolean
 
 } = {}): Id {
 
@@ -972,7 +980,7 @@ export function id(constraints: {
  */
 export function type(constraints: {
 
-	readonly hidden?: boolean;
+	readonly hidden?: boolean
 
 } = {}): Type {
 

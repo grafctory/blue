@@ -65,7 +65,7 @@ checked by `checkBound()` / `checkOption()` in `src/union/validator.ts`:
   identifier, excepted), a nested `Template` the variants naming a resource, a `Locale` map the localised ones. It
   carries no value to discriminate with, so it may match several (retrieving each) and is rejected only when it matches
   none. A localised variant takes its tag ranges under a branch map, or directly on the member if no other variant
-  reaches a resource.
+  reaches a resource; a link stating no target is a bare identifier, reaching nothing structured, so it reaches none.
   An object whose keys each name a member of a nested-resource variant is read as a `Template` and never as a `Locale`
   map, which it is read as otherwise (qest §5.5).
 

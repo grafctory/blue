@@ -16,7 +16,7 @@
 
 import { TraceError } from "@grafctory/core/trace";
 import { describe, expect, it } from "vitest";
-import { eager } from "../value/index.js";
+import { getShapeTarget } from "./accessors.js";
 import { mergeReference, narrowsReference } from "./assembler.js";
 import { reference } from "./index.js";
 import { resource, type ResourceConstraints, type ResourceShape } from "../resource/index.js";
@@ -81,7 +81,37 @@ describe("narrowsReference", () => {
 		expect(narrowsReference(
 			reference(target({ pattern: "/users/{id}" })),
 			reference(target({ pattern: "/vendors/{id}" }))
-		)).toBeDefined();
+		)).toContainEqual(expect.stringContaining("{target}"));
+
+	});
+
+	describe("without a target", () => {
+
+		it("accepts a child stating no target over a parent stating none", async () => {
+
+			expect(narrowsReference(reference(), reference())).toBeUndefined();
+
+		});
+
+		it.each<[string, () => ReturnType<typeof reference>]>([
+			["a target", () => reference(Wider)],
+			["a constrained target", () => reference(target({ pattern: "/users/{id}" }))],
+			["a deferred target", () => reference(() => Narrower)]
+		])("accepts a child pointing at %s over a parent stating none", async (_label, child) => {
+
+			expect(narrowsReference(child(), reference())).toBeUndefined();
+
+		});
+
+		it.each<[string, () => ReturnType<typeof reference>]>([
+			["a target", () => reference(Wider)],
+			["a deferred target", () => reference(() => Wider)]
+		])("rejects a child stating no target over a parent pointing at %s", async (_label, parent) => {
+
+			expect(narrowsReference(reference(), parent()))
+				.toContainEqual(expect.stringContaining("{target}"));
+
+		});
 
 	});
 
@@ -131,7 +161,7 @@ describe("mergeReference", () => {
 
 		const merged = mergeReference(reference(() => Narrower), reference(Wider));
 
-		expect(eager(merged.target)).toBe(Narrower);
+		expect(getShapeTarget(merged)).toBe(Narrower);
 
 	});
 
@@ -141,7 +171,40 @@ describe("mergeReference", () => {
 
 		const merged = mergeReference(reference(() => Unrelated), reference(target({ pattern: "/users/{id}" })));
 
-		expect(() => eager(merged.target)).toThrow(TraceError);
+		expect(() => getShapeTarget(merged)).toThrow(TraceError);
+
+	});
+
+	describe("without a target", () => {
+
+		it("states no target where neither side states one", async () => {
+
+			expect(Object.keys(mergeReference(reference(), reference()))).toEqual(["kind"]);
+
+		});
+
+		it("keeps the target a child states over a parent stating none", async () => {
+
+			expect(mergeReference(reference(Narrower), reference()).target).toBe(Narrower);
+
+		});
+
+		it("crosses a deferred target a child states over a parent stating none", async () => {
+
+			const merged = mergeReference(reference(() => Narrower), reference());
+
+			expect(getShapeTarget(merged)).toBe(Narrower);
+
+		});
+
+		it.each<[string, () => ReturnType<typeof reference>]>([
+			["a target", () => reference(Wider)],
+			["a deferred target", () => reference(() => Wider)]
+		])("rejects a child stating no target over a parent pointing at %s", async (_label, parent) => {
+
+			expect(() => mergeReference(reference(), parent())).toThrow(TraceError);
+
+		});
 
 	});
 

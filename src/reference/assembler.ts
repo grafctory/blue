@@ -18,15 +18,16 @@
  * Reference shape assembly.
  *
  * Builds the shape the factory states into the form its consumers read, and combines it with the one it overrides: an
- * extension is held to the shape it refines, narrowing exactly when its target is the inherited target or extends it,
- * with a target deferred to break a definition cycle held to the same rule as the link is first crossed.
+ * extension is held to the shape it refines, narrowing exactly when no target is inherited or when its own target is
+ * the inherited one or extends it. A target deferred to break a definition cycle is held to the same rule, but only
+ * once the link is first crossed and all the definitions it reaches are complete.
  *
  * @module
  */
 
 import { isFunction, type Lazy, type Optional } from "@grafctory/core";
 import { equals, immutable } from "@grafctory/core/values";
-import { type Trace } from "@grafctory/core/trace";
+import type { Trace } from "@grafctory/core/trace";
 import type { ResourceShape } from "../resource/index.js";
 import { reject } from "../value/assembler.js";
 import { eager } from "../value/index.js";
@@ -37,21 +38,21 @@ import type { ReferenceShape } from "./index.js";
  * Assembles a reference shape.
  *
  * Backs the factory the {@link reference!} module exposes. The target is kept as it was stated, deferred or not, so
- * that a cycle among definitions is broken by whichever end defers.
+ * that a cycle among definitions is broken by whichever end defers, and left out where none was stated.
  *
  * @typeParam T The shape the reference points at
  *
- * @param target The shape describing the resource the reference points at
+ * @param target The resource shape the reference points at, or `undefined` for a link pointing at any resource
  *
- * @returns An immutable shape admitting the IRIs naming resources of the stated target shape
+ * @returns An immutable shape admitting the IRIs of resources of the target shape, or any absolute IRI without one
  */
-export function assemble<T extends Lazy<ResourceShape>>(target: T): ReferenceShape<T> {
+export function assemble<T extends Lazy<ResourceShape>>(target: Optional<T>): ReferenceShape<T> {
 
 	return immutable({
 
 		kind: "reference",
 
-		target
+		...(target === undefined ? {} : { target })
 
 	});
 
@@ -63,20 +64,20 @@ export function assemble<T extends Lazy<ResourceShape>>(target: T): ReferenceSha
 /**
  * Reports whether a reference shape narrows an inherited one.
  *
- * Tests the override relation without building the merged shape. A reference states nothing of its own beyond the
- * shape it points at, so it narrows the inherited one exactly when its target is the inherited target or extends it,
- * directly or transitively.
+ * Tests the override relation without building the merged shape. A reference states nothing of its own beyond the shape
+ * it points at, so it narrows an inherited one stating a target exactly when its own target is that target or extends
+ * it, directly or transitively. Every link narrows an inherited link stating no target. A link stating no target never
+ * narrows one that states a target, as it would admit resources that target rejects.
  *
  * A deferred target is admitted unread: a link is deferred exactly so that a definition may reach itself, so resolving
  * one here would state a definition the shape being built is part of, which is what a deferral withholds. The
- * obligation is not waived but carried by {@link mergeReference} to the link itself, which holds the target to the
- * inherited chain when it is first crossed.
+ * obligation is not waived: {@link mergeReference} carries it to the link itself, and the target is held to the
+ * inherited chain as soon as the link is first crossed, once every definition it reaches stands.
  *
  * @param target The overriding shape
  * @param source The inherited shape
  *
- * @returns A trace of the obstacles to the override, or `undefined` where `target` narrows `source` or defers the
- *     shape it points at
+ * @returns A trace of the obstacles to the override, or `undefined` if `target` narrows `source` or defers its target
  */
 export function narrowsReference(target: ReferenceShape, source: ReferenceShape): Optional<Trace> {
 
@@ -95,10 +96,11 @@ export function narrowsReference(target: ReferenceShape, source: ReferenceShape)
  * @param target The overriding shape
  * @param source The inherited shape
  *
- * @returns An immutable shape pointing at the narrower of the two targets, deferred where `target` defers it
+ * @returns An immutable shape pointing at the narrower of the two targets, deferred where `target` defers it, or
+ *     pointing at any resource where neither of the two shapes states a target of its own
  *
- * @throws {@link @grafctory/core!TraceError | TraceError} Where `target` states a shape that doesn't narrow `source`;
- *     where it defers one, the same report is raised as the link is crossed
+ * @throws {@link @grafctory/core!TraceError | TraceError} Where `target` leaves out the target `source` states, or
+ *     states one that doesn't narrow it; where it defers one, the same report is raised as the link is crossed
  */
 export function mergeReference(target: ReferenceShape, source: ReferenceShape): ReferenceShape {
 
@@ -108,9 +110,9 @@ export function mergeReference(target: ReferenceShape, source: ReferenceShape): 
 
 
 	/**
-	 * Holds a stated target to the inherited chain.
+	 * Holds a stated target, or its absence, to the inherited chain.
 	 */
-	function narrowed(shape: ResourceShape): ResourceShape {
+	function narrowed<S extends Optional<ResourceShape>>(shape: S): S {
 
 		reject("incompatible reference shape override", narrowsTarget(shape, source));
 
@@ -126,15 +128,18 @@ export function mergeReference(target: ReferenceShape, source: ReferenceShape): 
 /**
  * Reports whether the shape a link points at narrows the inherited target.
  *
- * @param pointed The shape the overriding link points at, possibly deferred to break definition cycles
+ * @param pointed The shape the overriding link points at, possibly deferred, or `undefined` where it points at any
+ *     resource; a shape deferred to break a definition cycle is checked once the link is first crossed
  * @param source The inherited shape
  *
- * @returns A trace of the obstacles to the override, or `undefined` where `pointed` narrows the target of `source` or
- *     is deferred
+ * @returns A trace of the override obstacles, or `undefined` if `pointed` narrows the inherited target or is deferred
  */
-function narrowsTarget(pointed: Lazy<ResourceShape>, source: ReferenceShape): Optional<Trace> {
+function narrowsTarget(pointed: Optional<Lazy<ResourceShape>>, source: ReferenceShape): Optional<Trace> {
 
-	return isFunction(pointed) || extended(eager(pointed), eager(source.target))
+	const { target: inherited } = source;
+
+	return inherited === undefined || isFunction(pointed)
+	|| pointed !== undefined && extended(eager(pointed), eager(inherited))
 		? undefined
 		: [`{target} incompatible <target> override`];
 
@@ -143,7 +148,9 @@ function narrowsTarget(pointed: Lazy<ResourceShape>, source: ReferenceShape): Op
 	 * Reports whether a target is an inherited one or extends it, directly or transitively.
 	 */
 	function extended(pointed: ResourceShape, inherited: ResourceShape): boolean {
+
 		return lineage(pointed).some(ancestor => equals(ancestor, inherited));
+
 	}
 
 
@@ -155,7 +162,9 @@ function narrowsTarget(pointed: Lazy<ResourceShape>, source: ReferenceShape): Op
 	 * @returns `shape` followed by every shape it extends, directly or transitively
 	 */
 	function lineage(shape: ResourceShape): readonly ResourceShape[] {
+
 		return [shape, ...shape.parents.flatMap(parent => lineage(eager(parent)))];
+
 	}
 
 }

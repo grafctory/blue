@@ -168,6 +168,14 @@ Resource members link to other resources in two ways. A `reference()` wrapper li
 independently identified and managed entity like `Vendor`. A direct shape inclusion defines an **embedded resource**, a
 nested object with no independent identity, created and managed together with its parent like `Rating`.
 
+A `reference()` stating no target links to any resource known only by its IRI. The link admits any absolute IRI. It
+always comes back as that IRI alone, since nothing in the schema describes the resource behind it.
+
+> [!WARNING]
+> Nothing describes the resource behind a link stating no target, so the resource can't be removed along with the one
+> holding the link. A member holding such a link therefore can't be `captive`. A collection of such links has no shape
+> for its new items either, so `blueprint()` throws rather than resolving a shape for them.
+
 Properties accepting values of more than one type are modelled as unions of positional branches. Matching splits by
 regime: a stored **value** must single out **exactly one** branch (`sh:xone`), tested against all constraints, and is
 rejected when it fits several (ambiguous) or none (unsatisfiable); a relational **bound** must likewise single out
@@ -221,7 +229,8 @@ inherited target. The refining shape declares only what it adds or narrows: it r
 its own parents, so the parent definition is never restated. A `reference(...)` target that doesn't extend the inherited
 one, the inherited target's own parent included, is rejected at the call site; a target deferred to break a definition
 cycle is held to the same rule once its definition stands, so shapes reaching themselves or each other may be re-pointed
-just as well.
+just as well. A `reference()` stating no target may be re-pointed at any target. An extending shape may never drop a
+target its parent states, as the link would then admit resources the parent rejects.
 
 ```ts
 const Organization = resource({
@@ -400,9 +409,9 @@ validate(response, { shape: Product, model })({
 Constraints on members absent from `model` are not enforced, so an unrequested required member triggers no `minCount`
 violation, nor does a polymorphic member coming back empty where the template reaches only some of its variants, as the
 resource may hold another. A member the template didn't ask for is rejected all the same, as the caller has nowhere to
-put it. A reference member additionally accepts an expanded nested resource, validated against the target shape narrowed
-by the nested projection in `model`. Custom validators are not run, as they are written against a whole resource rather
-than the part of it a template asked for, even where the template asks for every member.
+put it. A reference member stating a target additionally accepts an expanded nested resource, validated against the
+target shape narrowed by the nested projection in `model`. Custom validators are not run, as they are written against a
+whole resource rather than the part of it a template asked for, even where the template asks for every member.
 
 ## Validating Templates
 
@@ -441,8 +450,8 @@ no collection to narrow, and a localised member is filtered by its own tag range
 What each kind of member may be asked for:
 
 - **Reference**: either the atomic placeholder, retrieving the identifier naming the target, or a nested template
-	validated against the target shape. An embedded resource, naming no identifier to come back as, is reached through a
-	template alone.
+	validated against the target shape. A reference stating no target takes the atomic placeholder alone. An embedded
+	resource, naming no identifier to come back as, is reached through a template alone.
 - **Union**: the keyed form (`{"0": …, "1": …}`), one placeholder per alternative wanted, where the alternatives want
 	different shapes; where one shape serves them all, the atomic placeholder addresses the property directly. Keys are
 	opaque labels carrying no positional meaning: each placeholder is matched by form alone and retrieves every branch it

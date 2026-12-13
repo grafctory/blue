@@ -23,7 +23,7 @@
  * @module
  */
 
-import { type Optional } from "@grafctory/core";
+import type { Optional } from "@grafctory/core";
 import {
 	all,
 	array,
@@ -37,9 +37,9 @@ import {
 } from "@grafctory/core/trace";
 import { isAtomic } from "@grafctory/qest/model";
 import { isReference } from "@grafctory/qest/state";
-import type { ResourceShape } from "../resource/index.js";
-import { eager } from "../value/index.js";
+import type { ResourceConstraints } from "../resource/index.js";
 import { match, type Scope } from "../value/validator.js";
+import { getShapeTarget } from "./accessors.js";
 import type { ReferenceShape } from "./index.js";
 
 
@@ -49,14 +49,14 @@ import type { ReferenceShape } from "./index.js";
  * Reports each value that is not an IRI naming a resource as a `{type}` violation and each IRI the target refuses
  * under its own facet, keying every element violation by its index, so that a caller may tell which link failed and
  * why; membership over the whole set (`hasValue`) is reported as a leading bare message. A reference states no
- * constraint of its own, so the ones enforced are the ones the target puts on its own identifiers.
+ * constraint of its own, so the ones enforced are the ones the target puts on its own identifiers. A reference stating
+ * no target is held to no identifier constraint, so every absolute IRI passes as a valid link.
  *
  * @param values The values to validate
  * @param shape The shape the values are matched against
  * @param opts Validation options
- * @param opts.scope The {@link Scope | strictness} the shape is enforced at, defaulting to `"state"`. A `"model"` skips
- *     every target constraint and admits the atomic placeholder alone, a link left unexpanded coming back as the
- *     IRI naming its target
+ * @param opts.scope The {@link Scope | strictness} the shape is enforced at, defaulting to `"state"`. A `"model"` scope
+ *     skips every target constraint and admits only the atomic placeholder, which asks for the IRI the link names
  *
  * @returns A trace of the violations found, or `undefined` where every value matches `shape`
  */
@@ -70,22 +70,20 @@ export function validateReference(values: readonly unknown[], shape: ReferenceSh
 
 } = {}): Optional<Trace> {
 
-	const target = eager(shape.target);
-
 	switch ( scope ) {
 
 		case "state":
 
-			return state(target)(values);
+			return state(getShapeTarget(shape) ?? {})(values);
 
 		case "model":
 
-			return model(target)(values);
+			return array(type(isAtomic))(values);
 
 	}
 
 
-	function state({ pattern, in: allowed, hasValue: required }: ResourceShape) {
+	function state({ pattern, in: allowed, hasValue: required }: ResourceConstraints) {
 
 		return array(
 			type(isReference,
@@ -95,14 +93,6 @@ export function validateReference(values: readonly unknown[], shape: ReferenceSh
 				)
 			),
 			contains(required)
-		);
-
-	}
-
-	function model({}: ResourceShape) {
-
-		return array(
-			type(isAtomic)
 		);
 
 	}

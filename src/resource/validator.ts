@@ -52,12 +52,11 @@ import {
 import type { DictionaryShape } from "../dictionary/index.js";
 import { eager, effective, type Range, type Shape } from "../value/index.js";
 import { match, type Scope, validateShape } from "../value/validator.js";
-import type { ReferenceShape } from "../reference/index.js";
+import { getShapeTarget, type ReferenceShape } from "../reference/index.js";
 import { validateText } from "../string/validator.js";
 import type { Property, ResourceShape } from "./index.js";
 import { getModelBranches, getShapeBranches } from "../union/index.js";
 import { checkBound, checkOption, isTemplateModel } from "../union/validator.js";
-import { getShapeTarget } from "../reference/index.js";
 
 
 /**
@@ -219,9 +218,13 @@ export function validateResource(values: readonly unknown[], shape: ResourceShap
 	 */
 	function expanded(value: unknown, range: ReferenceShape): Optional<Trace> {
 
-		return !isObject(value) ? validateShape([value], range, { scope })
+		const target = getShapeTarget(range);
+
+		// a link stating no target describes no resource to expand, so an object is held to the link and refused
+
+		return !isObject(value) || target === undefined ? validateShape([value], range, { scope })
 			: depth === undefined || depth > 0
-				? validateResource([value], eager(range.target), { scope, depth: fold(depth, depth => depth-1) })
+				? validateResource([value], target, { scope, depth: fold(depth, depth => depth-1) })
 				: ["exceeded the maximum nesting depth"];
 
 	}
@@ -239,16 +242,16 @@ export function validateResource(values: readonly unknown[], shape: ResourceShap
  * **What a slot may ask for**
  *
  * Every slot is one object, and the keys it carries say what it asks for: the atomic placeholder `{}` asks for the
- * value as it stands, a nested template for the resource behind a link, a map of language ranges for localised text
- * tag by tag, and a branch map for a polymorphic member one alternative at a time. A member that is not wanted is left
- * out of the template: a slot stated as `undefined` is refused, as is any other slot that isn't an object. Cardinality
- * is not stated by the notation, so a member admitting several values is asked for exactly as one admitting a single
- * value is, except that its slot may carry the constraints filtering, ordering and paging the collection alongside the
- * keys retrieving it. A member admitting one value has no collection to narrow and a localised member is filtered by
- * its own tag ranges: both refuse a constraint, as does a branch of a polymorphic member, which stands for one value
- * alone, the constraints narrowing a collection riding on the slot hosting the alternatives. A refused constraint is
- * reported under the key stating it and leaves what the slot asks for held to the shape all the same, so one pass
- * reports both.
+ * value as it stands, a nested template for the resource behind a link, a map of language ranges for localised text tag
+ * by tag, and a branch map for a polymorphic member one alternative at a time. A link stating no target describes no
+ * resource behind it, so it takes the atomic placeholder alone. A member that is not wanted is left out of the
+ * template: a slot stated as `undefined` is refused, as is any other slot that isn't an object. Cardinality is not
+ * stated by the notation, so a member admitting several values is asked for exactly as one admitting a single value is,
+ * except that its slot may carry the constraints filtering, ordering and paging the collection alongside the keys
+ * retrieving it. A member admitting one value has no collection to narrow and a localised member is filtered by its own
+ * tag ranges: both refuse a constraint, as does a branch of a polymorphic member, which stands for one value alone, the
+ * constraints narrowing a collection riding on the slot hosting the alternatives. A refused constraint is reported
+ * under the key stating it and leaves what the slot asks for held to the shape all the same, so one pass reports both.
  *
  * Within a branch map, a template may ask for members declared by different resource branches. A member several of
  * them declare may take a different shape in each, and what is asked for it need fit only one of them. A localised
@@ -434,9 +437,11 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 
 			case "reference": // a link comes back as the identifier naming its target, or as the resource itself
 
-				return isAtomic(value)
-					? validateShape([value], branch, { scope: "model" })
-					: template(value, eager(branch.target), depth-1);
+				const target = getShapeTarget(branch);
+
+				return isAtomic(value) ? validateShape([value], branch, { scope: "model" })
+					: target === undefined ? ["expected <Atomic> placeholder"] // no resource to come back as
+						: template(value, target, depth-1);
 
 			case "resource": // an embedded resource states no identifier to come back as
 
@@ -650,34 +655,15 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 		const branches = getShapeBranches(member.range.shape);
 		const [branch] = branches;
 
-		if ( branches.length > 1 ) {
+		// a template descends into the resource, a column resolves against the item: an empty path asks for a link as
+		// the identifier naming its target, and each column step descends into a resource, counted against the depth
 
-			return model(value, member.range, depth);
+		const tabular = (branch.kind === "reference" || branch.kind === "resource")
+			&& !isAtomic(value) && !Object.keys(value).every(isIdentifier);
 
-		} else {
-
-			switch ( branch.kind ) {
-
-				case "reference":
-				case "resource":
-
-					const target = branch.kind === "reference" ? eager(branch.target) : branch;
-
-					// a template descends into the resource, while a column resolves against the item as it stands:
-					// an empty path leaves a link a link, asked for as the identifier naming its target, and each step
-					// a column takes descends into a resource, counted against the depth like a nested template
-
-					return isAtomic(value) ? placeholder(value, branch, depth)
-						: Object.keys(value).every(isIdentifier) ? template(value, target, depth-1)
-							: projection(value, branch, depth);
-
-				default:
-
-					return placeholder(value, branch, depth);
-
-			}
-
-		}
+		return branches.length > 1 ? model(value, member.range, depth)
+			: tabular ? projection(value, branch, depth)
+				: placeholder(value, branch, depth);
 
 	}
 
@@ -988,10 +974,11 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
  * are left out, as they are written against a whole resource rather than the part of it a template asked for.
  *
  * A member reaching a resource comes back as the resource itself where a nested template asked for it, and as the
- * identifier naming it where the atomic placeholder did; either way it is held to what was asked. A localised member
- * comes back in the form its template asked for: the map it named tag ranges under, whole and never in an array, or,
- * where the atomic placeholder asked for it, the text content negotiation settled on, at the arity the shape states
- * per tag and held to the lengths it bounds rather than to the counts of the other alternatives.
+ * identifier naming it where the atomic placeholder did; either way it is held to what was asked. A link stating no
+ * target comes back as the identifier alone, as nothing describes the resource behind it. A localised member comes back
+ * in the form its template asked for: the map it named tag ranges under, whole and never in an array, or, where the
+ * atomic placeholder asked for it, the text content negotiation settled on, at the arity the shape states per tag and
+ * held to the lengths it bounds rather than to the counts of the other alternatives.
  *
  * A polymorphic member comes back holding one variant alone. If the template reaches only some of its variants, the
  * member may come back empty on a resource holding another, so its lower bound binds only if every variant is
@@ -1176,13 +1163,7 @@ export function validateResult(values: readonly unknown[], {
 
 			: only.kind === "reference"
 
-				? array((value: unknown) => isString(value)
-					? isReference(value) ? undefined : ["expected an absolute IRI"]
-					: isObject(value) ? validateResult([value], {
-						shape: eager(only.target),
-						model: nested(requested)
-					}) : ["expected an IRI or the resource itself"]
-				)(carried)
+				? array((value: unknown) => linked(value, getShapeTarget(only), requested))(carried)
 
 				: only.kind === "resource"
 
@@ -1192,6 +1173,20 @@ export function validateResult(values: readonly unknown[], {
 					)(carried)
 
 					: validateShape(carried, only);
+
+	}
+
+	/**
+	 * Validates a link that came back as the identifier naming the resource, or as the resource itself.
+	 */
+	function linked(value: unknown, target: Optional<ResourceShape>, requested: unknown): Optional<Trace> {
+
+		// a link stating no target describes no resource to come back as, so only its identifier is admitted
+
+		return isString(value) ? isReference(value) ? undefined : ["expected an absolute IRI"]
+			: target === undefined ? ["expected an absolute IRI"]
+				: isObject(value) ? validateResult([value], { shape: target, model: nested(requested) })
+					: ["expected an IRI or the resource itself"];
 
 	}
 

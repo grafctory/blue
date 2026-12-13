@@ -51,7 +51,8 @@ const Catalogue = resource({
 
 	members: multiple(reference(Item)),
 	notes: multiple(Note),
-	tags: multiple(string())
+	tags: multiple(string()),
+	related: multiple(reference())
 
 });
 
@@ -1151,6 +1152,22 @@ describe("effective", () => {
 
 		});
 
+		describe("stating no target", () => {
+
+			it("stands as itself where the path names no member", async () => {
+
+				expect(range(effective(reference(), probe([]))).shape).toEqual(reference());
+
+			});
+
+			it("reports any step past it", async () => {
+
+				expect(effective(reference(), probe(["label"]))).toBe("unknown property path");
+
+			});
+
+		});
+
 	});
 
 	describe("leaf shapes", () => {
@@ -1324,6 +1341,15 @@ describe("blueprint", () => {
 	it("rejects properties collecting anything other than resources", async () => {
 		// @ts-expect-error test fixture: a model the type rejects, to exercise the runtime check
 		expect(() => blueprint(Catalogue, { tags: {} })).toThrow(TraceError);
+		// @ts-expect-error test fixture: a model the type rejects, to exercise the runtime check
+		expect(() => blueprint(Catalogue, { tags: {} })).toThrow("{range} expected a collection property");
+	});
+
+	it("rejects properties collecting links stating no target", async () => {
+		// @ts-expect-error test fixture: a model the type rejects, to exercise the runtime check
+		expect(() => blueprint(Catalogue, { related: {} })).toThrow(TraceError);
+		// @ts-expect-error test fixture: a model the type rejects, to exercise the runtime check
+		expect(() => blueprint(Catalogue, { related: {} })).toThrow("{range} expected a collection property");
 	});
 
 	it("rejects properties the shape doesn't carry", async () => {

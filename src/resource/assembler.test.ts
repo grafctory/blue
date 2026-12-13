@@ -26,6 +26,7 @@ import { union } from "../union/index.js";
 import { getShapeProperties } from "./accessors.js";
 import {
 	checkBounds,
+	checkCaptive,
 	checkParents,
 	checkPredicates,
 	checkResource,
@@ -66,7 +67,7 @@ const Target = resource({ id: id() });
 const Embedded = resource({ label: optional(string()) });
 
 
-// assembled by hand, as the factory itself rejects the shapes checkReverse is meant to catch
+// assembled by hand, as the factory itself rejects the shapes the merged shape checks are meant to catch
 
 function assembled(members: Record<string, Property>): ResourceShape {
 	return { kind: "resource", classes: [], parents: [], members };
@@ -422,6 +423,46 @@ describe("flatten", () => {
 
 		});
 
+		it("carries a link stating no target as it stands", async () => {
+
+			const shape = resource({ link: required(reference()) });
+
+			expect(Object.keys(getProperty(shape, "link")?.range.shape ?? {})).toEqual(["kind"]);
+
+		});
+
+		it("re-points an inherited link stating no target at any target", async () => {
+
+			const Base = resource({ link: required(reference()) });
+			const shape = resource(Base, { link: required(reference(Target)) });
+
+			expect(getShapeTarget(getProperty(shape, "link")?.range.shape ?? string())).toBe(Target);
+
+		});
+
+		it("holds captive a link re-pointed over one stating no target", async () => {
+
+			const Base = resource({ link: required(reference()) });
+
+			expect(() => resource(Base, { link: required(reference(Target), { captive: true }) })).not.toThrow();
+
+		});
+
+		it("rejects leaving out the target of an inherited link", async () => {
+
+			const Base = resource({ link: required(reference(Target)) });
+
+			expect(() => resource(Base, { link: required(reference()) })).toThrow(TraceError);
+
+		});
+
+		it("rejects a captive link stating no target", async () => {
+
+			expect(() => resource({ link: required(reference(), { captive: true }) }))
+				.toThrow("{captive} unexpected untargeted reference range on <link>");
+
+		});
+
 		it("narrows an inherited union member by dropping an alternative", async () => {
 
 			const Base = resource({ code: required(union(string(), number())) });
@@ -733,7 +774,6 @@ describe("flatten", () => {
 
 });
 
-
 describe("checkResource", () => {
 
 	it("returns undefined for consistent constraints", async () => {
@@ -969,6 +1009,18 @@ describe("checkPredicates", () => {
 
 	});
 
+	it.each<[string, Record<string, unknown>]>([
+		["forward", { forward: "https://schema.org/name" }],
+		["reverse", { reverse: "https://schema.org/name" }]
+	])("reports two members sharing a %s predicate", async (mapping, constraints) => {
+
+		expect(checkPredicates(assembled({
+			name: required(reference(Target), constraints),
+			label: required(reference(Target), constraints)
+		}))).toEqual([`{${mapping}} duplicate predicate <https://schema.org/name> on <label> already used by <name>`]);
+
+	});
+
 });
 
 describe("checkReverse", () => {
@@ -1000,6 +1052,49 @@ describe("checkReverse", () => {
 
 		expect(checkReverse(assembled({ value: member })))
 			.toContainEqual(expect.stringContaining("{reverse}"));
+
+	});
+
+});
+
+describe("checkCaptive", () => {
+
+	it("returns undefined where no member is captive", async () => {
+
+		expect(checkCaptive(assembled({ related: multiple(reference()) }))).toBeUndefined();
+
+	});
+
+	it.each<[string, Property]>([
+		["a reference range", multiple(reference(Target), { captive: true })],
+		["a union of references stating a target", multiple(union(reference(Target), Embedded), { captive: true })],
+		["a deferred range", multiple(() => reference(), { captive: true })],
+		["a union deferring a branch", multiple(union(() => reference(), Embedded), { captive: true })]
+	])("accepts a captive member over %s", async (_, member) => {
+
+		expect(checkCaptive(assembled({ parts: member }))).toBeUndefined();
+
+	});
+
+	it.each<[string, Property]>([
+		["a reference stating no target", multiple(reference(), { captive: true })],
+		["a union admitting a reference stating no target", multiple(union(reference(), Embedded), { captive: true })]
+	])("reports a captive member over %s", async (_, member) => {
+
+		expect(checkCaptive(assembled({ parts: member })))
+			.toEqual(["{captive} unexpected untargeted reference range on <parts>"]);
+
+	});
+
+	it("reports every captive member admitting a reference stating no target", async () => {
+
+		expect(checkCaptive(assembled({
+			parts: multiple(reference(), { captive: true }),
+			pieces: multiple(reference(), { captive: true })
+		}))).toEqual([
+			"{captive} unexpected untargeted reference range on <parts>",
+			"{captive} unexpected untargeted reference range on <pieces>"
+		]);
 
 	});
 

@@ -25,7 +25,7 @@
  * @module
  */
 
-import { type Lazy, type Optional } from "@grafctory/core";
+import type { Lazy, Optional } from "@grafctory/core";
 import type { ResourceShape } from "../resource/index.js";
 import { eager, type Shape } from "../value/index.js";
 
@@ -34,13 +34,12 @@ import { eager, type Shape } from "../value/index.js";
  * Resolves the resource shape a shape points at.
  *
  * Crosses a reference to the shape it points at and takes a resource shape to itself, so that a caller reaching for
- * the members behind a shape needs not tell a link from a resource carried inline. A shape describing a plain or
- * localised value, or a union, points at no resource and yields nothing.
+ * the members behind a shape needs not tell a link from a resource carried inline. A plain or localised value, a union
+ * and a link stating no target point at no resource, so a shape describing any of them yields nothing.
  *
  * @param shape The shape to resolve, possibly deferred to break definition cycles
  *
- * @returns The resource shape `shape` points at, merged with the shapes it extends, or `undefined` where it points at
- *     none
+ * @returns The resource shape `shape` points at, merged with the shapes it extends, or `undefined` if it points at none
  *
  * @throws {@link @grafctory/core!TraceError | TraceError} Where a deferred definition reaches itself with no link to
  *     break the cycle, or where a deferred target doesn't narrow the target of the link it overrides
@@ -50,7 +49,7 @@ export function getShapeTarget(shape: Lazy<Shape>): Optional<ResourceShape> {
 	const resolved = eager(shape);
 
 	return resolved.kind === "resource" ? resolved
-		: resolved.kind === "reference" ? eager(resolved.target)
+		: resolved.kind === "reference" && resolved.target !== undefined ? eager(resolved.target)
 			: undefined;
 
 }

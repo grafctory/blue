@@ -183,6 +183,32 @@ describe("inheritance", () => {
 
 	});
 
+	describe("links stating no target", () => {
+
+		const topic = resource({ id: id(), label: required(string()) });
+
+		const untargeted = resource({ subject: multiple(reference()) });
+		const targeted = resource({ subject: multiple(reference(topic)) });
+
+		test("retains a redeclaration stating a target over a link stating none", () => {
+
+			const child = resource(untargeted, { subject: multiple(reference(topic)) });
+
+			expectTypeOf<NonNullable<Match<typeof child, { subject: { label: {} } }>["subject"]>[number]>()
+				.toEqualTypeOf<{ readonly label: string }>();
+
+		});
+
+		test("voids a redeclaration leaving out the inherited target", () => {
+
+			const child = resource(targeted, { subject: multiple(reference()) });
+
+			expectTypeOf<State<typeof child>["subject"]>().toBeNever();
+
+		});
+
+	});
+
 	test("voids a member two parents give incompatible ranges", () => {
 
 		const left = resource({ shared: required(string()) });
@@ -586,7 +612,8 @@ describe("factories", () => {
 				bare: property(string()),
 
 				link: required(reference(target)),
-				links: multiple(reference(target))
+				links: multiple(reference(target)),
+				anyLinks: multiple(reference())
 
 			});
 
@@ -602,7 +629,8 @@ describe("factories", () => {
 				readonly bare?: readonly string[],
 
 				readonly link: Reference,
-				readonly links?: readonly Reference[]
+				readonly links?: readonly Reference[],
+				readonly anyLinks?: readonly Reference[]
 
 			}>();
 

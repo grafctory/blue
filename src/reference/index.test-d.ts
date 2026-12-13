@@ -29,8 +29,16 @@ describe("reference", () => {
 		expectTypeOf(reference(target)).toEqualTypeOf<ReferenceShape<typeof target>>();
 	});
 
+	test("reference with no target → a ReferenceShape pointing at no shape", () => {
+		expectTypeOf(reference()).toEqualTypeOf<ReferenceShape<never>>();
+	});
+
 	test("ReferenceShape → an IRI", () => {
 		expectTypeOf<State<ReferenceShape>>().toEqualTypeOf<Reference>();
+	});
+
+	test("ReferenceShape with no target → an IRI", () => {
+		expectTypeOf<State<ReferenceShape<never>>>().toEqualTypeOf<Reference>();
 	});
 
 });

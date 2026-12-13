@@ -10,6 +10,17 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.18.0](https://github.com/grafctory/blue/compare/v0.17.0...HEAD)
 
+### Added
+
+- Allow `reference()` with no target shape, linking to any resource known only by its IRI: the link admits any
+  absolute IRI, comes back as that IRI alone, and may be re-pointed at any target by an extending shape; a captive
+  member over such a link is rejected as the shape is built, and `blueprint()` refuses a collection of such links
+
+### Changed
+
+- **Breaking**: Make `ReferenceShape.target` optional, so code reading it off a shape must handle a link stating no
+  target; read the resource shape behind a link through `getShapeTarget()`, which returns `undefined` for such a link
+
 ## [0.17.0](https://github.com/grafctory/blue/compare/v0.16.0...v0.17.0) - 2026-12-04
 
 ### Changed

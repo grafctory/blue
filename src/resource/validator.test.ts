@@ -687,6 +687,18 @@ describe("validateResource", () => {
 
 		});
 
+		it("holds a value stated inline to the link where the range states no target", async () => {
+
+			// a deferred range escapes the build-time check refusing a captive link stating no target
+
+			const shape = resource({ parts: multiple(() => reference(), { captive: true }) });
+
+			expect(validateResource([{ parts: ["base:/parts/1"] }], shape)).toBeUndefined();
+			expect(JSON.stringify(validateResource([{ parts: [{ id: "base:/parts/1" }] }], shape)))
+				.toContain("{type} expected <Reference> value");
+
+		});
+
 		describe("reached through alternatives", () => {
 
 			// captivity is stated on the member, so it reaches whichever alternative names a resource: a link is
@@ -1074,6 +1086,52 @@ describe("validateTemplate", () => {
 		it("admits a collection of templates", async () => {
 
 			expect(validateOpen([{ vendors: { name: {} } }], Product)).toBeUndefined();
+
+		});
+
+		describe("without a target", () => {
+
+			const Document = resource({
+				id: id(),
+				about: optional(reference()),
+				related: multiple(reference())
+			});
+
+			it("admits the atomic placeholder", async () => {
+
+				expect(validateOpen([{ about: {}, related: {} }], Document)).toBeUndefined();
+
+			});
+
+			it("refuses a template crossing the link", async () => {
+
+				expect(at(validateOpen([{ about: { id: {} } }], Document), "0", "about"))
+					.toEqual(["expected <Atomic> placeholder"]);
+
+			});
+
+			it("refuses a collection of templates crossing the link", async () => {
+
+				expect(at(validateOpen([{ related: { id: {} } }], Document), "0", "related"))
+					.toEqual(["expected <Atomic> placeholder"]);
+
+			});
+
+			it("refuses a projection column descending through the link", async () => {
+
+				expect(at(validateOpen([{ related: { "label=label": {} } }], Document), "0", "related", "label=label"))
+					.toEqual(["unknown property path"]);
+
+			});
+
+			it("refuses a template crossing the link under a branch map", async () => {
+
+				const branched = resource({ of: optional(union(integer(), reference())) });
+
+				expect(at(validateOpen([{ of: { "1": { id: {} } } }], branched), "0", "of", "1"))
+					.toEqual(["{branches} no branch admits the placeholder"]);
+
+			});
 
 		});
 
@@ -1485,6 +1543,16 @@ describe("validateTemplate", () => {
 
 				expect(validateOpen([{ label: { pt: {} } }], localised)).toBeUndefined();
 				expect(validateOpen([{ values: { en: {}, "*": {} } }], localised)).toBeUndefined();
+
+			});
+
+			// a link stating no target is a bare identifier reaching nothing structured, so it leaves the object form free
+
+			it("admits a locale stated plainly on a member pairing text with a link stating no target", async () => {
+
+				const linked = resource({ about: optional(union(dictionary(string()), reference())) });
+
+				expect(validateOpen([{ about: { en: {} } }], linked)).toBeUndefined();
 
 			});
 
@@ -2772,6 +2840,42 @@ describe("validateResult", () => {
 				shape: Product,
 				model: { vendor: { id: {} } }
 			})).toBeDefined();
+
+		});
+
+		describe("without a target", () => {
+
+			const Document = resource({ id: id(), about: optional(reference()) });
+
+			it("admits a link stated as an identifier", async () => {
+
+				expect(validateResult([{ about: "https://example.com/topics/1" }], {
+					shape: Document,
+					model: { about: {} }
+				})).toBeUndefined();
+
+			});
+
+			it("reports a link expanded to a resource", async () => {
+
+				expect(at(validateResult([{ about: { id: "https://example.com/topics/1" } }], {
+					shape: Document,
+					model: { about: { id: {} } }
+				}), "0", "about", "0")).toEqual(["expected an absolute IRI"]);
+
+			});
+
+			it.each<[string, unknown]>([
+				["a relative reference", "/topics/1"],
+				["a value that is neither an identifier nor a resource", 42]
+			])("reports a link stated as %s", async (_label, about) => {
+
+				expect(at(validateResult([{ about }], {
+					shape: Document,
+					model: { about: {} }
+				}), "0", "about", "0")).toEqual(["expected an absolute IRI"]);
+
+			});
 
 		});
 

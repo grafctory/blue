@@ -87,16 +87,6 @@ const IRIRange: Range = immutable({
 });
 
 
-/**
- * The shape an identifier is stated by.
- *
- * Stated as a single thunk, so that {@link eager} resolves it once and every range reaching it compares equal.
- */
-function IRIShape(): Shape {
-	return string({ datatype: sh.IRI, pattern: /^[a-zA-Z][a-zA-Z0-9+.-]*:\S+$/ });
-}
-
-
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
@@ -182,9 +172,11 @@ export function eager<S extends Lazy<Shape | Range>>(shape: S): Eager<S> {
 	 * Merges a resolved shape where it describes a resource; a range is handed back as stated.
 	 */
 	function resolve(shape: Shape | Range): Shape | Range {
+
 		return "shape" in shape ? shape
 			: shape.kind === "resource" ? flatten(shape)
 				: shape;
+
 	}
 
 	/**
@@ -237,7 +229,8 @@ export function eager<S extends Lazy<Shape | Range>>(shape: S): Eager<S> {
  * A path steps across the members of the resources it reaches, crossing a link to the resource it points at and
  * entering each alternative of a union in turn; an alternative lacking the next member is dropped, and the path fails
  * only where none carries it. The members naming and typing a resource are reached as a scalar IRI, so a path may end
- * on one but never step past it. A localised member is likewise terminal.
+ * on one but never step past it. A localised member is likewise terminal. A link stating no target is terminal as well,
+ * since no shape describes the members of the resource it points at for a path to step across.
  *
  * A path taking no step reaches the shape it starts from, as it stands: a link stays a link, reached as the identifier
  * naming its target unless a template expands it, and is crossed only by a step that actually names a member.
@@ -460,32 +453,44 @@ export function effective(shape: Lazy<Shape | Range>, probe: Probe): Range | Iss
 	 * Widens a combined numeric result to its bare type, dropping the value-domain constraints.
 	 */
 	function widen(shape: Shape): Shape {
+
 		return shape.kind === "number" && shape.integral ? integer() : decimal();
+
 	}
 
 
-	function isLiteral(shape: Shape) {
+	function isLiteral(shape: Shape): boolean {
+
 		return shape.kind === "boolean" || shape.kind === "number" || shape.kind === "string";
+
 	}
 
-	function isNumeric(shape: Shape) {
+	function isNumeric(shape: Shape): boolean {
+
 		return shape.kind === "number";
+
 	}
 
-	function isTextual(shape: Shape) {
+	function isTextual(shape: Shape): boolean {
+
 		return shape.kind === "string" && !isTemporal(shape);
+
 	}
 
 	/**
 	 * Checks whether a temporal transform extracts a component the values of a temporal shape don't state.
 	 */
 	function misses(shape: Shape, name: Transform): boolean {
+
 		return shape.kind === "string" && shape.datatype !== undefined && Transforms[name].accepts === "temporal"
 			&& Temporal.get(shape.datatype)?.has(name) === false;
+
 	}
 
-	function isTemporal(shape: Shape) {
+	function isTemporal(shape: Shape): boolean {
+
 		return shape.kind === "string" && shape.datatype !== undefined && Temporal.has(shape.datatype);
+
 	}
 
 
@@ -508,21 +513,27 @@ export function effective(shape: Lazy<Shape | Range>, probe: Probe): Range | Iss
 	 * Lowest lower bound; an unstated bound absorbs, as no lower bound wins.
 	 */
 	function least(a: Optional<number>, b: Optional<number>): Optional<number> {
+
 		return a === undefined || b === undefined ? undefined : Math.min(a, b);
+
 	}
 
 	/**
 	 * Highest upper bound; an unstated bound absorbs, as an unbounded end wins.
 	 */
 	function most(a: Optional<number>, b: Optional<number>): Optional<number> {
+
 		return a === undefined || b === undefined ? undefined : Math.max(a, b);
+
 	}
 
 	/**
 	 * Product of two bounds; an unstated bound propagates, and a zero product stands.
 	 */
 	function multiply(a: Optional<number>, b: Optional<number>): Optional<number> {
+
 		return a === undefined || b === undefined ? undefined : a*b;
+
 	}
 
 }
@@ -568,21 +579,18 @@ export function collection<S extends Lazy<ResourceShape>, T extends Slice<S, T>>
  * @param shape The shape of the resource holding the collection
  * @param model The slice naming the collection property
  *
- * @returns The shape of the resources the collection embeds, or of the ones its references point to, with inherited
- *     members merged in as by {@link eager}
+ * @returns The merged shape of the resources the collection embeds or links to, as resolved by {@link eager}
  *
  * @throws {@link @grafctory/core!TraceError | TraceError} If the shape carries no property by the name the slice
- *     states, or if the property collects anything other than resources
+ *     states, or if the property collects anything other than resources its range describes, such as literals or
+ *     links stating no target, as a draft posted to such a collection has no shape to be validated against
  */
 export function blueprint<S extends Lazy<ResourceShape>, T extends Slice<S, T>>(shape: S, model: T): ResourceShape {
 
 	const [field] = Object.keys(model);
 
-	const resolved = eager(collection(shape, model).range.shape);
-
-	return resolved.kind === "reference" ? eager(resolved.target)
-		: resolved.kind === "resource" ? resolved
-			: error(new TraceError("invalid model", [{ [field]: ["{range} expected a collection property"] }]));
+	return getShapeTarget(collection(shape, model).range.shape)
+		?? error(new TraceError("invalid model", [{ [field]: ["{range} expected a collection property"] }]));
 
 }
 
@@ -607,5 +615,19 @@ export function items<S extends Lazy<ResourceShape>, T extends Slice<S, T>>(matc
 	const [collection] = Object.keys(slice); // the slice names a single collection property
 
 	return (Reflect.get(match, collection) ?? []) as Items<S, T>; // ;(cast) Items is not derivable from Match
+
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * The shape an identifier is stated by.
+ *
+ * Stated as a single thunk, so that {@link eager} resolves it once and every range reaching it compares equal.
+ */
+function IRIShape(): Shape {
+
+	return string({ datatype: sh.IRI, pattern: /^[a-zA-Z][a-zA-Z0-9+.-]*:\S+$/ });
 
 }

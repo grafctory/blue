@@ -21,15 +21,14 @@ import { resource, type ResourceConstraints, type ResourceShape } from "../resou
 import { validateReference } from "./validator.js";
 
 
-/**
- * Builds a bare target shape, carrying nothing but the constraints its identifiers are held to.
- */
-function target(constraints: ResourceConstraints = {}, ...parents: readonly ResourceShape[]): ResourceShape {
-	return resource(...parents, constraints, {});
-}
-
-
 describe("validateReference", () => {
+
+	/**
+	 * Builds a bare target shape, carrying nothing but the constraints its identifiers are held to.
+	 */
+	function target(constraints: ResourceConstraints = {}, ...parents: readonly ResourceShape[]): ResourceShape {
+		return resource(...parents, constraints, {});
+	}
 
 	describe("type filtering", () => {
 
@@ -147,6 +146,41 @@ describe("validateReference", () => {
 		])("rejects %s placeholder", async (_label, values) => {
 
 			expect(validateReference(values, reference(target()), { scope: "model" }))
+				.toEqual([{ "0": ["{type} expected <Atomic> value"] }]);
+
+		});
+
+	});
+
+	describe("without a target", () => {
+
+		it("accepts any absolute IRI", async () => {
+
+			expect(validateReference(["base:/users/123", "https://example.com/products/1"], reference()))
+				.toBeUndefined();
+
+		});
+
+		it.each<[string, readonly unknown[]]>([
+			["a relative IRI", ["/users/123"]],
+			["a non-string value", [42]],
+			["a resource", [{ id: "base:/users/123" }]]
+		])("rejects %s", async (_label, values) => {
+
+			expect(validateReference(values, reference()))
+				.toEqual([{ "0": ["{type} expected <Reference> value"] }]);
+
+		});
+
+		it("accepts the atomic placeholder", async () => {
+
+			expect(validateReference([{}], reference(), { scope: "model" })).toBeUndefined();
+
+		});
+
+		it("rejects an IRI placeholder", async () => {
+
+			expect(validateReference(["base:/users/123"], reference(), { scope: "model" }))
 				.toEqual([{ "0": ["{type} expected <Atomic> value"] }]);
 
 		});

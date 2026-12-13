@@ -40,10 +40,9 @@ import { base, isIRI, type Namespace } from "@grafctory/core/resource";
 import { dedent, tidy } from "@grafctory/core/strings";
 import { equals, immutable, seal } from "@grafctory/core/values";
 import { all, fail, test, type Trace } from "@grafctory/core/trace";
-import { type Dictionary, type Reference } from "@grafctory/qest/state";
-import { eager } from "../value/index.js";
+import type { Dictionary, Reference } from "@grafctory/qest/state";
+import { eager, type Shape } from "../value/index.js";
 import { mergeShape, narrowsShape, reject } from "../value/assembler.js";
-import type { Shape } from "../value/index.js";
 import type {
 	Member,
 	Members,
@@ -141,36 +140,46 @@ export function assemble(args: readonly unknown[]): ResourceShape {
 	 * Checks whether an argument states an extended shape.
 	 */
 	function isParent(argument: unknown): argument is Lazy<ResourceShape> {
+
 		return isFunction(argument) || isObject(argument) && argument.kind === "resource";
+
 	}
 
 	/**
 	 * Checks whether an argument states members or constraints rather than an extended shape.
 	 */
 	function isDeclaration(argument: unknown): argument is Members | ResourceConstraints {
+
 		return !isParent(argument);
+
 	}
 
 	/**
 	 * Checks whether a declaration lists members.
 	 */
 	function isMembers(declaration: unknown): declaration is Members {
+
 		return isObject(declaration) && Object.values(declaration).every(isMember);
+
 	}
 
 	/**
 	 * Checks whether a declaration lists constraints.
 	 */
 	function isConstraints(declaration: unknown): declaration is ResourceConstraints {
+
 		return isObject(declaration) && declaration.kind === undefined && !Object.values(declaration).some(isMember);
+
 	}
 
 	/**
 	 * Checks whether a value states a member.
 	 */
 	function isMember(value: unknown): value is Member {
+
 		return isObject(value)
 			&& (value.kind === "id" || value.kind === "type" || value.kind === "property");
+
 	}
 
 
@@ -343,7 +352,8 @@ export function declare<M>(member: Record<string, unknown>): M {
  *
  * @throws {@link @grafctory/core!TraceError | TraceError} Where the stated declarations are inconsistent with the
  *     inherited ones or with each other, where the extended shapes conflict on a field or member the shape leaves
- *     unstated, or where a member admitting literals states a reverse mapping, as a literal can't be a subject
+ *     unstated, where a member admitting literals states a reverse mapping, as a literal can't be a subject, or where a
+ *     captive member admits links stating no target, as nothing describes the resource it would remove
  */
 export function flatten(shape: ResourceShape): ResourceShape {
 
@@ -378,7 +388,8 @@ export function flatten(shape: ResourceShape): ResourceShape {
 	reject("incompatible merged shape", all(
 		() => checkSingletons(Object.values(merged.members)),
 		() => checkPredicates(merged),
-		() => checkReverse(merged)
+		() => checkReverse(merged),
+		() => checkCaptive(merged)
 
 		// checkId is left to validateResource, which alone can tell an embedded resource from an expanded target
 	)(undefined));
@@ -427,10 +438,11 @@ export function flatten(shape: ResourceShape): ResourceShape {
 
 			case "reference":
 
-				// a deferred target is carried as stated: resolving it merges the shape it states, as for any
-				// deferred range, so a wrapper of its own would add an indirection merging nothing further
+				// a link stating no target has nothing to merge; a deferred target is carried as stated, as resolving it
+				// merges the shape it states like any deferred range, so a wrapper of its own would merge nothing more
 
-				return { ...range, target: isFunction(range.target) ? range.target : flatten(range.target) };
+				return range.target === undefined || isFunction(range.target) ? range
+					: { ...range, target: flatten(range.target) };
 
 			case "union":
 
@@ -517,7 +529,9 @@ function mergeMembers(shape: ResourceShape, parents: readonly ResourceShape[]): 
  *     optionally closed by `/` or by a `/*` wildcard; the wildcard may also stand alone on the root path
  */
 export function isPattern(value: string): boolean {
+
 	return PatternFormat.test(value);
+
 }
 
 
@@ -787,10 +801,46 @@ export function checkReverse(shape: ResourceShape): Optional<Trace> {
 	 * Checks whether a range admits literal values, treating a deferred range as admitting none.
 	 */
 	function literal(range: Lazy<Shape>): boolean {
+
 		return !isFunction(range) && (range.kind === "union"
 				? range.branches.some(literal)
 				: range.kind !== "reference" && range.kind !== "resource"
 		);
+
+	}
+
+}
+
+/**
+ * Checks that every captive member of a shape links to resources its range describes.
+ *
+ * A captive resource is removed along with the resource holding it, and the removal is cascaded along the shape
+ * describing it. A link stating no target describes nothing to cascade along, so a captive member must not admit
+ * one, alone or as a union branch. The check runs as the shape is built, and exempts any range or union branch
+ * deferred to break a definition cycle, which can't be read before the definitions it reaches are complete.
+ *
+ * @param shape The merged shape to check
+ *
+ * @returns A trace naming each captive member that admits links stating no target, or `undefined` if there is none
+ */
+export function checkCaptive(shape: ResourceShape): Optional<Trace> {
+
+	return all(...Object.entries(shape.members).map(([name, member]) =>
+		member.kind === "property" && member.captive === true && untargeted(member.range.shape)
+		&& fail([`{captive} unexpected untargeted reference range on <${name}>`])
+	))(undefined);
+
+
+	/**
+	 * Checks whether a range admits links stating no target, treating a deferred range as admitting none.
+	 */
+	function untargeted(range: Lazy<Shape>): boolean {
+
+		return !isFunction(range) && (range.kind === "union"
+				? range.branches.some(untargeted)
+				: range.kind === "reference" && range.target === undefined
+		);
+
 	}
 
 }
@@ -909,6 +959,7 @@ export function narrowsProperty(target: Property, source: Property): Optional<Tr
 			];
 
 		}),
+
 		// an unstated bound leaves that end unbounded rather than unsaid, so it is read as the widest one
 
 		test(({ range: { minCount } }) => {

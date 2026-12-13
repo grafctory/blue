@@ -20,17 +20,16 @@ import { reference } from "./index.js";
 import { resource, type ResourceConstraints, type ResourceShape } from "../resource/index.js";
 
 
-/**
- * Builds a bare target shape, carrying nothing but the constraints its identifiers are held to.
- */
-function target(constraints: ResourceConstraints = {}, ...parents: readonly ResourceShape[]): ResourceShape {
-	return resource(...parents, constraints, {});
-}
-
-
 describe("factories", () => {
 
 	describe("reference", () => {
+
+		/**
+		 * Builds a bare target shape, carrying nothing but the constraints its identifiers are held to.
+		 */
+		function target(constraints: ResourceConstraints = {}, ...parents: readonly ResourceShape[]): ResourceShape {
+			return resource(...parents, constraints, {});
+		}
 
 		it("returns a shape with kind 'reference'", async () => {
 
@@ -66,6 +65,30 @@ describe("factories", () => {
 		it("includes only the kind and target entries", async () => {
 
 			expect(Object.keys(reference(target())).sort()).toEqual(["kind", "target"]);
+
+		});
+
+		describe("without a target", () => {
+
+			it("returns a shape with kind 'reference'", async () => {
+
+				expect(reference().kind).toBe("reference");
+
+			});
+
+			it("includes only the kind entry", async () => {
+
+				expect(Object.keys(reference())).toEqual(["kind"]);
+
+			});
+
+			it("returns an immutable shape", async () => {
+
+				const shape = reference();
+
+				expect(() => Object.assign(shape, { kind: "string" })).toThrow();
+
+			});
 
 		});
 

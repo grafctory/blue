@@ -175,7 +175,7 @@ function diagnose(body: string, members: string=linked): readonly string[] {
 
 describe("State", () => {
 
-	test("rejects a member read as the wrong type", () => { // guards the probes against unresolved declarations
+	test("rejects a member read as the wrong type", async () => { // guards the probes against unresolved declarations
 
 		expect(diagnose(`
 			export const label: number = (null as unknown as State<typeof University>).label;
@@ -183,7 +183,7 @@ describe("State", () => {
 
 	});
 
-	test("resolves the members of a shape declared in a self-referential graph", () => {
+	test("resolves the members of a shape declared in a self-referential graph", async () => {
 
 		expect(diagnose(`
 			export const label: string = (null as unknown as State<typeof University>).label;
@@ -194,7 +194,7 @@ describe("State", () => {
 
 	});
 
-	test("resolves the branches of a union declared in a self-referential graph", () => {
+	test("resolves the branches of a union declared in a self-referential graph", async () => {
 
 		expect(diagnose(`
 			export const head: string = (null as unknown as State<typeof Organization>).head;
@@ -207,7 +207,7 @@ describe("State", () => {
 
 describe("Match", () => {
 
-	test("resolves the members of a shape declared in a self-referential graph", () => {
+	test("resolves the members of a shape declared in a self-referential graph", async () => {
 
 		expect(diagnose(`
 			export const label: string = (null as unknown as Match<typeof University, { label: {} }>).label;
@@ -220,7 +220,7 @@ describe("Match", () => {
 
 	});
 
-	test("resolves the branches of a union declared in a self-referential graph", () => {
+	test("resolves the branches of a union declared in a self-referential graph", async () => {
 
 		expect(diagnose(`
 			export const head: string = (null as unknown as Match<typeof Organization, { head: {} }>).head;
@@ -228,7 +228,7 @@ describe("Match", () => {
 
 	});
 
-	test("resolves the members looked up through a shape-constrained contract", () => {
+	test("resolves the members looked up through a shape-constrained contract", async () => {
 
 		expect(diagnose(`
 			declare function lookup<S extends Lazy<ResourceShape>, T extends Model<S, T>>(shape: S, model: T): Match<S, T>;
@@ -243,7 +243,7 @@ describe("Match", () => {
 
 describe("Frame", () => {
 
-	test("resolves the items of a collection declared in a self-referential graph", () => {
+	test("resolves the items of a collection declared in a self-referential graph", async () => {
 
 		expect(diagnose(`
 			export const unit: { keyword: string } = (null as unknown as Frame<typeof University, { hasUnit: { keyword: {} } }>);
@@ -256,7 +256,7 @@ describe("Frame", () => {
 
 describe("Draft", () => {
 
-	test("accepts the state of a shape declared in a self-referential graph", () => {
+	test("accepts the state of a shape declared in a self-referential graph", async () => {
 
 		expect(diagnose(`
 			export const draft: Draft<typeof University> = { id: "x", label: "x", department: { name: "x" } };
@@ -269,7 +269,7 @@ describe("Draft", () => {
 
 describe("Model", () => {
 
-	test("accepts the templates of a shape declared in a self-referential graph", () => {
+	test("accepts the templates of a shape declared in a self-referential graph", async () => {
 
 		expect(diagnose(`
 			export const model: Model<typeof University, { label: {}, hasUnit: { keyword: {} }, department: { name: {} } }> =
@@ -279,7 +279,7 @@ describe("Model", () => {
 
 	});
 
-	test("accepts the templates of a union declared in a self-referential graph", () => {
+	test("accepts the templates of a union declared in a self-referential graph", async () => {
 
 		expect(diagnose(`
 			export const model: Model<typeof Organization, { head: {} }> = { head: {} };
@@ -292,11 +292,11 @@ describe("Model", () => {
 
 describe("reference", () => {
 
-	test("links a shape declared in a self-referential graph", () => {
+	test("links a shape declared in a self-referential graph", async () => {
 
 		expect(diagnose(`
 			export const link: ReferenceShape<typeof Unit> = reference(Unit);
-			export const keyword: string = (null as unknown as State<typeof link.target>).keyword;
+			export const keyword: string = (null as unknown as State<NonNullable<typeof link.target>>).keyword;
 		`)).toEqual([]);
 
 	});
