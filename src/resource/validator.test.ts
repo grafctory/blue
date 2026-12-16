@@ -2822,22 +2822,21 @@ describe("validateResult", () => {
 
 	it("returns undefined for a resource matching what was asked for", async () => {
 
-		expect(validateResult([{ id: "base:/products/1", name: "Widget" }], {
-			shape: Product,
-			model: { id: {}, name: {} }
+		expect(validateResult([{ id: "base:/products/1", name: "Widget" }], Product, {
+			template: { id: {}, name: {} }
 		})).toBeUndefined();
 
 	});
 
 	it("returns undefined for empty values", async () => {
 
-		expect(validateResult([], { shape: Product, model: { name: {} } })).toBeUndefined();
+		expect(validateResult([], Product, { template: { name: {} } })).toBeUndefined();
 
 	});
 
 	it("reports a value that is not a resource", async () => {
 
-		expect(validateResult([42], { shape: Product, model: { name: {} } }))
+		expect(validateResult([42], Product, { template: { name: {} } }))
 			.toContainEqual(expect.stringContaining("{kind}"));
 
 	});
@@ -2848,60 +2847,58 @@ describe("validateResult", () => {
 
 			// name is required by the shape, but unrequested, so its absence is not a violation
 
-			expect(validateResult([{ id: "base:/products/1" }], {
-				shape: Product,
-				model: { id: {} }
+			expect(validateResult([{ id: "base:/products/1" }], Product, {
+				template: { id: {} }
 			})).toBeUndefined();
 
 		});
 
 		it("holds a member the template asked for to the shape", async () => {
 
-			expect(validateResult([{ name: 42 }], { shape: Product, model: { name: {} } })).toBeDefined();
+			expect(validateResult([{ name: 42 }], Product, { template: { name: {} } })).toBeDefined();
 
 		});
 
 		it("reports a member the template named but the shape doesn't declare", async () => {
 
-			expect(validateResult([{}], { shape: Product, model: { nope: {} } })).toBeDefined();
+			expect(at(validateResult([{}], Product, { template: { nope: {} } }), "0", "nope"))
+				.toEqual(["undefined member"]);
 
 		});
 
 		it("reports a member the resource states but the template didn't ask for", async () => {
 
-			expect(validateResult([{ name: "Widget", tags: ["a"] }], {
-				shape: Product,
-				model: { name: {} }
-			})).toBeDefined();
+			expect(at(validateResult([{ name: "Widget", tags: ["a"] }], Product, {
+				template: { name: {} }
+			}), "0", "tags")).toEqual(["unexpected member"]);
 
 		});
 
 	});
 
-	describe("identifier", () => {
+	describe("identifiers", () => {
 
 		it("holds the identifier to the stated entry", async () => {
 
-			expect(validateResult([{ id: "base:/1" }], { shape: Product, model: { id: {} }, entry: "base:/1" }))
+			expect(validateResult([{ id: "base:/1" }], Product, { template: { id: {} }, entry: "base:/1" }))
 				.toBeUndefined();
 
-			expect(validateResult([{ id: "base:/2" }], { shape: Product, model: { id: {} }, entry: "base:/1" }))
+			expect(validateResult([{ id: "base:/2" }], Product, { template: { id: {} }, entry: "base:/1" }))
 				.toBeDefined();
 
 		});
 
 		it("keys a violation by the identifier the resource states", async () => {
 
-			expect(validateResult([{ id: "base:/products/1", name: 42 }], {
-				shape: Product,
-				model: { id: {}, name: {} }
+			expect(validateResult([{ id: "base:/products/1", name: 42 }], Product, {
+				template: { id: {}, name: {} }
 			})).toEqual([{ "<base:/products/1>": expect.anything() }]);
 
 		});
 
 	});
 
-	describe("class", () => {
+	describe("classes", () => {
 
 		const Thing = resource({
 			class: "https://schema.org/Thing"
@@ -2909,16 +2906,15 @@ describe("validateResult", () => {
 
 		it("admits the class the shape declares", async () => {
 
-			expect(validateResult([{ type: "https://schema.org/Thing" }], { shape: Thing, model: { type: {} } }))
+			expect(validateResult([{ type: "https://schema.org/Thing" }], Thing, { template: { type: {} } }))
 				.toBeUndefined();
 
 		});
 
 		it("reports a class other than the one declared", async () => {
 
-			const trace = validateResult([{ type: "https://schema.org/Place" }], {
-				shape: Thing,
-				model: { type: {} }
+			const trace = validateResult([{ type: "https://schema.org/Place" }], Thing, {
+				template: { type: {} }
 			});
 
 			expect(at(trace, "0", "type")).toContainEqual(expect.stringContaining("{class}"));
@@ -2932,27 +2928,24 @@ describe("validateResult", () => {
 		// a foreign member is written by the resources pointing back, yet it is retrievable through them, so it comes
 		// back where the template asks for it
 
-		const Vendors = resource({ id: id(), name: required(string()) });
 		const Held = resource({
-			id: id(), name: required(string()), held: multiple(reference(Vendors), {
-				foreign: true
-			})
+			id: id(),
+			name: required(string()),
+			held: multiple(reference(Vendor), { foreign: true })
 		});
 
 		it("admits a foreign member the template asked for", async () => {
 
-			expect(validateResult([{ name: "Acme", held: ["base:/vendors/1"] }], {
-				shape: Held,
-				model: { name: {}, held: {} }
+			expect(validateResult([{ name: "Acme", held: ["base:/vendors/1"] }], Held, {
+				template: { name: {}, held: {} }
 			})).toBeUndefined();
 
 		});
 
 		it("reports a foreign member the template didn't ask for", async () => {
 
-			expect(validateResult([{ name: "Acme", held: ["base:/vendors/1"] }], {
-				shape: Held,
-				model: { name: {} }
+			expect(validateResult([{ name: "Acme", held: ["base:/vendors/1"] }], Held, {
+				template: { name: {} }
 			})).toBeDefined();
 
 		});
@@ -2964,19 +2957,19 @@ describe("validateResult", () => {
 
 		it("reports a single value where the shape admits several", async () => {
 
-			expect(validateResult([{ tags: "a" }], { shape: Product, model: { tags: {} } })).toBeDefined();
+			expect(validateResult([{ tags: "a" }], Product, { template: { tags: {} } })).toBeDefined();
 
 		});
 
 		it("reports an array where the shape admits a single value", async () => {
 
-			expect(validateResult([{ name: ["a"] }], { shape: Product, model: { name: {} } })).toBeDefined();
+			expect(validateResult([{ name: ["a"] }], Product, { template: { name: {} } })).toBeDefined();
 
 		});
 
 		it("admits an array for a repeated member", async () => {
 
-			expect(validateResult([{ tags: ["a", "b"] }], { shape: Product, model: { tags: {} } }))
+			expect(validateResult([{ tags: ["a", "b"] }], Product, { template: { tags: {} } }))
 				.toBeUndefined();
 
 		});
@@ -2987,18 +2980,16 @@ describe("validateResult", () => {
 
 		it("admits a link stated as an identifier", async () => {
 
-			expect(validateResult([{ vendor: "base:/vendors/1" }], {
-				shape: Product,
-				model: { vendor: {} }
+			expect(validateResult([{ vendor: "base:/vendors/1" }], Product, {
+				template: { vendor: {} }
 			})).toBeUndefined();
 
 		});
 
 		it("rejects a link stated as a relative reference", async () => {
 
-			expect(validateResult([{ vendor: "/vendors/1" }], {
-				shape: Product,
-				model: { vendor: {} }
+			expect(validateResult([{ vendor: "/vendors/1" }], Product, {
+				template: { vendor: {} }
 			})).toBeDefined();
 
 		});
@@ -3007,36 +2998,32 @@ describe("validateResult", () => {
 
 		it("reports a link expanded where the identifier alone was asked for", async () => {
 
-			expect(validateResult([{ vendor: { id: "base:/vendors/1", name: "Acme" } }], {
-				shape: Product,
-				model: { vendor: {} }
+			expect(validateResult([{ vendor: { id: "base:/vendors/1", name: "Acme" } }], Product, {
+				template: { vendor: {} }
 			})).toBeDefined();
 
 		});
 
 		it("admits a link expanded to the resource it points at", async () => {
 
-			expect(validateResult([{ vendor: { id: "base:/vendors/1", name: "Acme" } }], {
-				shape: Product,
-				model: { vendor: { id: {}, name: {} } }
+			expect(validateResult([{ vendor: { id: "base:/vendors/1", name: "Acme" } }], Product, {
+				template: { vendor: { id: {}, name: {} } }
 			})).toBeUndefined();
 
 		});
 
 		it("holds an expanded link to the nested template", async () => {
 
-			expect(validateResult([{ vendor: { id: "base:/vendors/1", name: 42 } }], {
-				shape: Product,
-				model: { vendor: { id: {}, name: {} } }
+			expect(validateResult([{ vendor: { id: "base:/vendors/1", name: 42 } }], Product, {
+				template: { vendor: { id: {}, name: {} } }
 			})).toBeDefined();
 
 		});
 
 		it("reports a member the expansion states but the nested template didn't ask for", async () => {
 
-			expect(validateResult([{ vendor: { id: "base:/vendors/1", name: "Acme" } }], {
-				shape: Product,
-				model: { vendor: { id: {} } }
+			expect(validateResult([{ vendor: { id: "base:/vendors/1", name: "Acme" } }], Product, {
+				template: { vendor: { id: {} } }
 			})).toBeDefined();
 
 		});
@@ -3047,18 +3034,16 @@ describe("validateResult", () => {
 
 			it("admits a link stated as an identifier", async () => {
 
-				expect(validateResult([{ about: "https://example.com/topics/1" }], {
-					shape: Document,
-					model: { about: {} }
+				expect(validateResult([{ about: "https://example.com/topics/1" }], Document, {
+					template: { about: {} }
 				})).toBeUndefined();
 
 			});
 
 			it("reports a link expanded to a resource", async () => {
 
-				expect(at(validateResult([{ about: { id: "https://example.com/topics/1" } }], {
-					shape: Document,
-					model: { about: { id: {} } }
+				expect(at(validateResult([{ about: { id: "https://example.com/topics/1" } }], Document, {
+					template: { about: { id: {} } }
 				}), "0", "about", "0")).toEqual(["expected absolute IRI"]);
 
 			});
@@ -3068,9 +3053,8 @@ describe("validateResult", () => {
 				["a value that is neither an identifier nor a resource", 42]
 			])("reports a link stated as %s", async (_label, about) => {
 
-				expect(at(validateResult([{ about }], {
-					shape: Document,
-					model: { about: {} }
+				expect(at(validateResult([{ about }], Document, {
+					template: { about: {} }
 				}), "0", "about", "0")).toEqual(["expected absolute IRI"]);
 
 			});
@@ -3086,18 +3070,16 @@ describe("validateResult", () => {
 
 		it("admits an embedded resource matching the nested template", async () => {
 
-			expect(validateResult([{ rating: { average: 4 } }], {
-				shape: Rated,
-				model: { rating: { average: {} } }
+			expect(validateResult([{ rating: { average: 4 } }], Rated, {
+				template: { rating: { average: {} } }
 			})).toBeUndefined();
 
 		});
 
 		it("holds an embedded resource to the nested template", async () => {
 
-			expect(validateResult([{ rating: { average: "high" } }], {
-				shape: Rated,
-				model: { rating: { average: {} } }
+			expect(validateResult([{ rating: { average: "high" } }], Rated, {
+				template: { rating: { average: {} } }
 			})).toBeDefined();
 
 		});
@@ -3113,9 +3095,8 @@ describe("validateResult", () => {
 
 			const shape = resource({ label: required(dictionary(string(), { uniqueLang: true })) });
 
-			expect(validateResult([{ label: { en: "Widget" } }], {
-				shape,
-				model: { label: { en: {} } }
+			expect(validateResult([{ label: { en: "Widget" } }], shape, {
+				template: { label: { en: {} } }
 			})).toBeUndefined();
 
 		});
@@ -3124,9 +3105,8 @@ describe("validateResult", () => {
 
 			const shape = resource({ label: required(dictionary(string(), { uniqueLang: true })) });
 
-			expect(validateResult([{ label: [{ en: "Widget" }] }], {
-				shape,
-				model: { label: { en: {} } }
+			expect(validateResult([{ label: [{ en: "Widget" }] }], shape, {
+				template: { label: { en: {} } }
 			})).toBeDefined();
 
 		});
@@ -3135,9 +3115,8 @@ describe("validateResult", () => {
 
 			const shape = resource({ labels: multiple(dictionary(string())) });
 
-			expect(validateResult([{ labels: { en: ["Widget"] } }], {
-				shape,
-				model: { labels: { en: {} } }
+			expect(validateResult([{ labels: { en: ["Widget"] } }], shape, {
+				template: { labels: { en: {} } }
 			})).toBeUndefined();
 
 		});
@@ -3146,9 +3125,8 @@ describe("validateResult", () => {
 
 			const shape = resource({ labels: multiple(dictionary(string())) });
 
-			expect(validateResult([{ labels: [{ en: ["Widget"] }] }], {
-				shape,
-				model: { labels: { en: {} } }
+			expect(validateResult([{ labels: [{ en: ["Widget"] }] }], shape, {
+				template: { labels: { en: {} } }
 			})).toBeDefined();
 
 		});
@@ -3157,9 +3135,8 @@ describe("validateResult", () => {
 
 			const shape = resource({ labels: property(dictionary(string()), { minCount: 2, maxCount: 3 }) });
 
-			expect(validateResult([{ labels: { en: ["Widget"] } }], {
-				shape,
-				model: { labels: { en: {} } }
+			expect(validateResult([{ labels: { en: ["Widget"] } }], shape, {
+				template: { labels: { en: {} } }
 			})).toBeUndefined();
 
 		});
@@ -3168,7 +3145,7 @@ describe("validateResult", () => {
 
 			const shape = resource({ labels: nonempty(dictionary(string())) });
 
-			expect(validateResult([{}], { shape, model: { labels: { en: {} } } })).toBeDefined();
+			expect(validateResult([{}], shape, { template: { labels: { en: {} } } })).toBeDefined();
 
 		});
 
@@ -3176,14 +3153,12 @@ describe("validateResult", () => {
 
 			const shape = resource({ names: multiple(union(string(), dictionary(string()))) });
 
-			expect(validateResult([{ names: { en: ["Widget"] } }], {
-				shape,
-				model: { names: { "0": {}, "1": { en: {} } } }
+			expect(validateResult([{ names: { en: ["Widget"] } }], shape, {
+				template: { names: { "0": {}, "1": { en: {} } } }
 			})).toBeUndefined();
 
-			expect(validateResult([{ names: ["Widget", "Gadget"] }], {
-				shape,
-				model: { names: { "0": {}, "1": { en: {} } } }
+			expect(validateResult([{ names: ["Widget", "Gadget"] }], shape, {
+				template: { names: { "0": {}, "1": { en: {} } } }
 			})).toBeUndefined();
 
 		});
@@ -3192,9 +3167,8 @@ describe("validateResult", () => {
 
 			const shape = resource({ names: multiple(union(string(), dictionary(string()))) });
 
-			expect(validateResult([{ names: ["Widget", { en: ["Widget"] }] }], {
-				shape,
-				model: { names: { "0": {}, "1": { en: {} } } }
+			expect(validateResult([{ names: ["Widget", { en: ["Widget"] }] }], shape, {
+				template: { names: { "0": {}, "1": { en: {} } } }
 			})).toBeDefined();
 
 		});
@@ -3203,19 +3177,17 @@ describe("validateResult", () => {
 
 			const shape = resource({ label: required(dictionary(string({ minLength: 3 }), { uniqueLang: true })) });
 
-			expect(validateResult([{ label: { en: "Widget" } }], {
-				shape,
-				model: { label: { en: {} } }
+			expect(validateResult([{ label: { en: "Widget" } }], shape, {
+				template: { label: { en: {} } }
 			})).toBeUndefined();
 
-			expect(validateResult([{ label: { en: "W" } }], {
-				shape,
-				model: { label: { en: {} } }
+			expect(validateResult([{ label: { en: "W" } }], shape, {
+				template: { label: { en: {} } }
 			})).toBeDefined();
 
 		});
 
-		describe("asked for as the text negotiation settles on", async () => {
+		describe("asked for as the text negotiation settles on", () => {
 
 			// the atomic placeholder asks for the text rather than the map, so the member comes back at the arity a
 			// tag carries: a string where a tag carries one, an array where it stacks several
@@ -3225,28 +3197,35 @@ describe("validateResult", () => {
 
 			it("admits the text where a tag carries one", async () => {
 
-				expect(validateResult([{ label: "Widget" }], { shape: unique, model: { label: {} } }))
+				expect(validateResult([{ label: "Widget" }], unique, { template: { label: {} } }))
 					.toBeUndefined();
 
 			});
 
 			it("admits the text where a tag stacks several", async () => {
 
-				expect(validateResult([{ labels: ["Widget", "Gadget"] }], { shape: stacked, model: { labels: {} } }))
+				expect(validateResult([{ labels: ["Widget", "Gadget"] }], stacked, { template: { labels: {} } }))
 					.toBeUndefined();
 
 			});
 
 			it("reports the map where the text was asked for", async () => {
 
-				expect(validateResult([{ label: { en: "Widget" } }], { shape: unique, model: { label: {} } }))
+				expect(validateResult([{ label: { en: "Widget" } }], unique, { template: { label: {} } }))
 					.toBeDefined();
+
+			});
+
+			it("reports a single text where a tag stacks several", async () => {
+
+				expect(at(validateResult([{ labels: "Widget" }], stacked, { template: { labels: {} } }), "0", "labels"))
+					.toEqual(["{kind} expected array of negotiated texts"]);
 
 			});
 
 			it("reports the text where the tags were asked for", async () => {
 
-				expect(validateResult([{ label: "Widget" }], { shape: unique, model: { label: { en: {} } } }))
+				expect(validateResult([{ label: "Widget" }], unique, { template: { label: { en: {} } } }))
 					.toBeDefined();
 
 			});
@@ -3255,10 +3234,10 @@ describe("validateResult", () => {
 
 				const bounded = resource({ label: required(dictionary(string({ minLength: 3 }), { uniqueLang: true })) });
 
-				expect(validateResult([{ label: "Widget" }], { shape: bounded, model: { label: {} } }))
+				expect(validateResult([{ label: "Widget" }], bounded, { template: { label: {} } }))
 					.toBeUndefined();
 
-				expect(JSON.stringify(validateResult([{ label: "W" }], { shape: bounded, model: { label: {} } })))
+				expect(JSON.stringify(validateResult([{ label: "W" }], bounded, { template: { label: {} } })))
 					.toContain("{length}");
 
 			});
@@ -3267,10 +3246,10 @@ describe("validateResult", () => {
 
 				const plain = resource({ label: required(dictionary(text(), { uniqueLang: true })) });
 
-				expect(validateResult([{ label: "Widget Pro" }], { shape: plain, model: { label: {} } }))
+				expect(validateResult([{ label: "Widget Pro" }], plain, { template: { label: {} } }))
 					.toBeUndefined();
 
-				expect(validateResult([{ label: "Widget\nPro" }], { shape: plain, model: { label: {} } }))
+				expect(validateResult([{ label: "Widget\nPro" }], plain, { template: { label: {} } }))
 					.toBeDefined();
 
 			});
@@ -3279,10 +3258,10 @@ describe("validateResult", () => {
 
 				const plain = resource({ labels: required(dictionary(text())) });
 
-				expect(validateResult([{ labels: ["Widget", "Gadget"] }], { shape: plain, model: { labels: {} } }))
+				expect(validateResult([{ labels: ["Widget", "Gadget"] }], plain, { template: { labels: {} } }))
 					.toBeUndefined();
 
-				expect(validateResult([{ labels: ["Widget", " Gadget"] }], { shape: plain, model: { labels: {} } }))
+				expect(validateResult([{ labels: ["Widget", " Gadget"] }], plain, { template: { labels: {} } }))
 					.toBeDefined();
 
 			});
@@ -3291,14 +3270,14 @@ describe("validateResult", () => {
 
 				const closed = resource({ label: required(dictionary(string("open", "closed"), { uniqueLang: true })) });
 
-				expect(validateResult([{ label: "open" }], { shape: closed, model: { label: {} } })).toBeUndefined();
-				expect(validateResult([{ label: "ajar" }], { shape: closed, model: { label: {} } })).toBeDefined();
+				expect(validateResult([{ label: "open" }], closed, { template: { label: {} } })).toBeUndefined();
+				expect(validateResult([{ label: "ajar" }], closed, { template: { label: {} } })).toBeDefined();
 
 			});
 
 		});
 
-		describe("asked for whole on a member pairing text with a string", async () => {
+		describe("asked for whole on a member pairing text with a string", () => {
 
 			// the atomic placeholder folds the text into the strings of the other variant, so a value comes back
 			// indistinguishable from either and is admitted where either variant admits it
@@ -3307,8 +3286,8 @@ describe("validateResult", () => {
 
 				const shape = resource({ label: required(union(string(), dictionary(string()))) });
 
-				expect(validateResult([{ label: "Widget" }], { shape, model: { label: {} } })).toBeUndefined();
-				expect(validateResult([{ label: ["Widget", "Gadget"] }], { shape, model: { label: {} } }))
+				expect(validateResult([{ label: "Widget" }], shape, { template: { label: {} } })).toBeUndefined();
+				expect(validateResult([{ label: ["Widget", "Gadget"] }], shape, { template: { label: {} } }))
 					.toBeUndefined();
 
 			});
@@ -3319,7 +3298,7 @@ describe("validateResult", () => {
 					label: required(union(string(), dictionary(string({ maxLength: 3 }), { uniqueLang: true })))
 				});
 
-				expect(validateResult([{ label: "Widget" }], { shape, model: { label: {} } })).toBeUndefined();
+				expect(validateResult([{ label: "Widget" }], shape, { template: { label: {} } })).toBeUndefined();
 
 			});
 
@@ -3329,8 +3308,8 @@ describe("validateResult", () => {
 					label: required(union(string({ maxLength: 3 }), dictionary(string({ maxLength: 3 }), { uniqueLang: true })))
 				});
 
-				expect(validateResult([{ label: "Widget" }], { shape, model: { label: {} } })).toBeDefined();
-				expect(validateResult([{ label: 42 }], { shape, model: { label: {} } })).toBeDefined();
+				expect(validateResult([{ label: "Widget" }], shape, { template: { label: {} } })).toBeDefined();
+				expect(validateResult([{ label: 42 }], shape, { template: { label: {} } })).toBeDefined();
 
 			});
 
@@ -3349,25 +3328,23 @@ describe("validateResult", () => {
 
 		it("singles out an alternative by the placeholder rather than by its key", async () => {
 
-			expect(validateResult([{ contact: { street: "Main St", city: "Springfield" } }], {
-				shape,
-				model: { contact: { "0": { street: {}, city: {} } } }
+			expect(validateResult([{ contact: { street: "Main St", city: "Springfield" } }], shape, {
+				template: { contact: { "0": { street: {}, city: {} } } }
 			})).toBeUndefined();
 
 		});
 
 		it("admits an alternative asked for under any branch key", async () => {
 
-			expect(validateResult([{ contact: "info@example.net" }], { shape, model: { contact: { "7": {} } } }))
+			expect(validateResult([{ contact: "info@example.net" }], shape, { template: { contact: { "7": {} } } }))
 				.toBeUndefined();
 
 		});
 
 		it("admits a placeholder listing every alternative", async () => {
 
-			expect(validateResult([{ contact: { street: "Main St", city: "Springfield" } }], {
-				shape,
-				model: { contact: { "0": {}, "1": { street: {}, city: {} } } }
+			expect(validateResult([{ contact: { street: "Main St", city: "Springfield" } }], shape, {
+				template: { contact: { "0": {}, "1": { street: {}, city: {} } } }
 			})).toBeUndefined();
 
 		});
@@ -3376,7 +3353,7 @@ describe("validateResult", () => {
 
 			const plain = resource({ id: id(), value: required(union(string(), integer())) });
 
-			expect(validateResult([{ value: "literal" }], { shape: plain, model: { value: { "0": {}, "1": {} } } }))
+			expect(validateResult([{ value: "literal" }], plain, { template: { value: { "0": {}, "1": {} } } }))
 				.toBeUndefined();
 
 		});
@@ -3388,28 +3365,27 @@ describe("validateResult", () => {
 
 			const plain = resource({ id: id(), value: required(union(string(), integer())) });
 
-			expect(validateResult([{ value: 42 }], { shape: plain, model: { value: {} } })).toBeUndefined();
+			expect(validateResult([{ value: 42 }], plain, { template: { value: {} } })).toBeUndefined();
 
 		});
 
 		it("reports a value of an alternative no placeholder singles out", async () => {
 
-			expect(validateResult([{ contact: "info@example.net" }], {
-				shape,
-				model: { contact: { "0": { street: {}, city: {} } } }
+			expect(validateResult([{ contact: "info@example.net" }], shape, {
+				template: { contact: { "0": { street: {}, city: {} } } }
 			})).toBeDefined();
 
 		});
 
 		it("reports a value no alternative admits", async () => {
 
-			expect(validateResult([{ contact: 42 }], { shape, model: { contact: { "0": {} } } })).toBeDefined();
+			expect(validateResult([{ contact: 42 }], shape, { template: { contact: { "0": {} } } })).toBeDefined();
 
 		});
 
 		it("reports a key that is not a branch key", async () => {
 
-			expect(validateResult([{ contact: "info@example.net" }], { shape, model: { contact: { "": {} } } }))
+			expect(validateResult([{ contact: "info@example.net" }], shape, { template: { contact: { "": {} } } }))
 				.toBeDefined();
 
 		});
@@ -3418,9 +3394,8 @@ describe("validateResult", () => {
 
 			const ambiguous = resource({ id: id(), value: required(union(string(), string({ minLength: 1 }))) });
 
-			expect(validateResult([{ value: "literal" }], {
-				shape: ambiguous,
-				model: { value: { "0": {}, "1": {} } }
+			expect(validateResult([{ value: "literal" }], ambiguous, {
+				template: { value: { "0": {}, "1": {} } }
 			})).toBeDefined();
 
 		});
@@ -3432,16 +3407,15 @@ describe("validateResult", () => {
 
 			it("admits a link alternative stated as an identifier", async () => {
 
-				expect(validateResult([{ link: "base:/people/1" }], { shape: linked, model: { link: { "1": {} } } }))
+				expect(validateResult([{ link: "base:/people/1" }], linked, { template: { link: { "1": {} } } }))
 					.toBeUndefined();
 
 			});
 
 			it("admits a link alternative expanded to the resource it points at", async () => {
 
-				expect(validateResult([{ link: { id: "base:/people/1", name: "Alice" } }], {
-					shape: linked,
-					model: { link: { "1": { id: {}, name: {} } } }
+				expect(validateResult([{ link: { id: "base:/people/1", name: "Alice" } }], linked, {
+					template: { link: { "1": { id: {}, name: {} } } }
 				})).toBeUndefined();
 
 			});
@@ -3454,10 +3428,10 @@ describe("validateResult", () => {
 					link: optional(union(reference(Person), reference(Place)))
 				});
 
-				expect(validateResult([{ link: "base:/people/1" }], { shape: targets, model: { link: { "0": {} } } }))
+				expect(validateResult([{ link: "base:/people/1" }], targets, { template: { link: { "0": {} } } }))
 					.toBeUndefined();
 
-				expect(validateResult([{ link: "base:/widgets/1" }], { shape: targets, model: { link: { "0": {} } } }))
+				expect(validateResult([{ link: "base:/widgets/1" }], targets, { template: { link: { "0": {} } } }))
 					.toBeDefined();
 
 			});
@@ -3485,15 +3459,14 @@ describe("validateResult", () => {
 				["linked", linked]
 			])("admits an unreached %s variant coming back empty", async (_label, shape) => {
 
-				expect(validateResult([{}], { shape, model: { creator: { "0": { name: {} } } } })).toBeUndefined();
+				expect(validateResult([{}], shape, { template: { creator: { "0": { name: {} } } } })).toBeUndefined();
 
 			});
 
 			it("reports a member left out where every variant is reached", async () => {
 
-				expect(validateResult([{}], {
-					shape: embedded,
-					model: { creator: { "0": { name: {} }, "1": { legalName: {} } } }
+				expect(validateResult([{}], embedded, {
+					template: { creator: { "0": { name: {} }, "1": { legalName: {} } } }
 				})).toBeDefined();
 
 			});
@@ -3502,7 +3475,7 @@ describe("validateResult", () => {
 
 				const plain = resource({ value: required(union(string(), integer())) });
 
-				expect(validateResult([{}], { shape: plain, model: { value: {} } })).toBeDefined();
+				expect(validateResult([{}], plain, { template: { value: {} } })).toBeDefined();
 
 			});
 
@@ -3510,8 +3483,8 @@ describe("validateResult", () => {
 
 				const named = resource({ label: required(union(string(), dictionary(string(), { uniqueLang: true }))) });
 
-				expect(validateResult([{}], { shape: named, model: { label: { pt: {} } } })).toBeUndefined();
-				expect(validateResult([{}], { shape: named, model: { label: { "1": { pt: {} } } } })).toBeUndefined();
+				expect(validateResult([{}], named, { template: { label: { pt: {} } } })).toBeUndefined();
+				expect(validateResult([{}], named, { template: { label: { "1": { pt: {} } } } })).toBeUndefined();
 
 			});
 
@@ -3525,9 +3498,8 @@ describe("validateResult", () => {
 
 		it("holds every resource a collection brought back to the template", async () => {
 
-			expect(validateResult([{ vendors: [{ name: "Acme" }, { name: "Globex" }] }], {
-				shape,
-				model: { vendors: { name: {} } }
+			expect(validateResult([{ vendors: [{ name: "Acme" }, { name: "Globex" }] }], shape, {
+				template: { vendors: { name: {} } }
 			})).toBeUndefined();
 
 		});
@@ -3536,36 +3508,34 @@ describe("validateResult", () => {
 
 			const trace = validateResult([{
 				vendors: [{ id: "base:/vendors/1", name: "Acme" }, { id: "base:/vendors/2", name: 42 }]
-			}], {
-				shape,
-				model: { vendors: { id: {}, name: {} } }
+			}], shape, {
+				template: { vendors: { id: {}, name: {} } }
 			});
 
-			expect(at(trace, "0", "vendors")).toBeDefined();
+			expect(at(trace, "0", "vendors", "0")).toBeUndefined();
+			expect(at(trace, "0", "vendors", "1", "<base:/vendors/2>")).toBeDefined();
 
 		});
 
 		it("admits a collection brought back empty", async () => {
 
-			expect(validateResult([{ vendors: [] }], { shape, model: { vendors: { name: {} } } }))
+			expect(validateResult([{ vendors: [] }], shape, { template: { vendors: { name: {} } } }))
 				.toBeUndefined();
 
 		});
 
 		it("reports a collection brought back as a single resource", async () => {
 
-			expect(validateResult([{ vendors: { name: "Acme" } }], {
-				shape,
-				model: { vendors: { name: {} } }
+			expect(validateResult([{ vendors: { name: "Acme" } }], shape, {
+				template: { vendors: { name: {} } }
 			})).toBeDefined();
 
 		});
 
 		it("leaves the constraints the template stated out of what comes back", async () => {
 
-			expect(validateResult([{ vendors: [{ name: "Acme" }] }], {
-				shape,
-				model: { vendors: { name: {}, "#": 10 } }
+			expect(validateResult([{ vendors: [{ name: "Acme" }] }], shape, {
+				template: { vendors: { name: {}, "#": 10 } }
 			})).toBeUndefined();
 
 		});
@@ -3580,7 +3550,7 @@ describe("validateResult", () => {
 				validators: [function rejected() { return ["rejected"]; }]
 			}, { name: required(string()), code: optional(string()) });
 
-			expect(validateResult([{ name: "Widget" }], { shape, model: { name: {} } })).toBeUndefined();
+			expect(validateResult([{ name: "Widget" }], shape, { template: { name: {} } })).toBeUndefined();
 
 		});
 
@@ -3590,7 +3560,7 @@ describe("validateResult", () => {
 				validators: [function rejected() { return ["rejected"]; }]
 			}, { name: required(string()) });
 
-			expect(validateResult([{ name: "Widget" }], { shape, model: { name: {} } })).toBeUndefined();
+			expect(validateResult([{ name: "Widget" }], shape, { template: { name: {} } })).toBeUndefined();
 
 		});
 

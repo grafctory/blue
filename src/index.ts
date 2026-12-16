@@ -130,8 +130,7 @@ import { validateShape } from "./value/validator.js";
 /**
  * The seal marking a value as already validated.
  *
- * Carries what it was validated against, so that validating it again on the same terms is settled by the seal rather
- * than by walking the value a second time.
+ * Carries the terms a value passed under, so validating it again on the same terms costs nothing.
  */
 const Validated: unique symbol = Symbol("validated");
 
@@ -302,28 +301,6 @@ const schemas = memo((strict: boolean) => {
 	}
 
 });
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-/**
- * The terms a value was validated against.
- *
- * Carries the shape and the options the verdict was reached under, so that a later validation is settled by the seal
- * exactly where it asks for no more than the first one already granted.
- */
-type Sealed = {
-
-	readonly scope: "state" | "patch" | "model" | Template
-	readonly shape: ResourceShape
-
-	readonly entry?: Reference
-
-	readonly stats?: boolean
-	readonly depth?: number
-	readonly limit?: number
-
-}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -766,7 +743,7 @@ export function validate(value: unknown, {
 				sealed => equals(sealed.scope, scope)
 					&& (entry === undefined || sealed.entry === entry),
 
-				() => validateResult([value], { shape, model: scope, entry }),
+				() => validateResult([value], shape, { template: scope, entry }),
 
 				{
 
@@ -808,11 +785,10 @@ export function validate(value: unknown, {
 	/**
 	 * Settles a resource validation against the seal the value may already carry.
 	 *
-	 * @param match Tells whether a seal already granted what this validation asks for; the shape the seal was reached
-	 *     under is matched beforehand
+	 * @param match Tells whether a seal already grants what this validation asks for, once its shape is known to match
 	 * @param check Runs the validation where the seal settles nothing
 	 * @param terms The terms to seal on a value that passes
-	 * @param content Yields the value to seal, defaulting to the one validated
+	 * @param content Returns the value to seal, defaulting to the one validated
 	 *
 	 * @returns A {@link Relay} carrying the value where it passes and a trace of the violations where it doesn't
 	 */
@@ -848,5 +824,26 @@ export function validate(value: unknown, {
 		return trace.flatMap(entry => isString(entry) ? [entry] : Object.values(entry).flat());
 
 	}
+
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * The terms a value was validated against.
+ *
+ * Carries the shape and options a value passed under, so a validation asking for no more is settled by the seal alone.
+ */
+type Sealed = {
+
+	readonly scope: "state" | "patch" | "model" | Template
+	readonly shape: ResourceShape
+
+	readonly entry?: Reference
+
+	readonly stats?: boolean
+	readonly depth?: number
+	readonly limit?: number
 
 }

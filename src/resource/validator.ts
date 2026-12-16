@@ -911,24 +911,22 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
  * among them as plain strings, and a value is admitted if any variant of the member admits it.
  *
  * @param values The retrieved resources to validate
+ * @param shape The shape the resources are matched against
  * @param opts Validation options
- * @param opts.shape The shape the resources are matched against
- * @param opts.model The template that requested them, narrowing what is checked
- * @param opts.entry The identifier the resources are expected to be named by, where one is expected
+ * @param opts.template The template that requested them, narrowing what is checked
+ * @param opts.entry The identifier the resources are expected to be named by, where they state one at all
  *
  * @returns A trace of the violations found, or `undefined` where every resource matches what was asked for
  */
-export function validateResult(values: readonly unknown[], {
+export function validateResult(values: readonly unknown[], shape: ResourceShape, {
 
-	shape,
-	model,
+	template,
 
 	entry
 
 }: {
 
-	readonly shape: ResourceShape
-	readonly model: Template
+	readonly template: Template
 
 	readonly entry?: Reference
 
@@ -937,16 +935,16 @@ export function validateResult(values: readonly unknown[], {
 	return resources(values, shape, resource => all(
 		// every member asked for; a key present in the template always asks for something
 
-		...Object.keys(model)
+		...Object.keys(template)
 			.map(name => () => fold(
-				requested(resource[name], name, model[name]),
+				requested(resource[name], name, template[name]),
 				trace => [{ [name]: trace }]
 			)),
 
 		// the caller has nowhere to put a member it didn't ask for
 
 		...Object.keys(resource)
-			.filter(name => !Object.hasOwn(model, name))
+			.filter(name => !Object.hasOwn(template, name))
 			.map(name => () => [{ [name]: ["unexpected member"] }])
 	)(undefined));
 
@@ -1093,7 +1091,7 @@ export function validateResult(values: readonly unknown[], {
 				: only.kind === "resource"
 
 					? array((value: unknown) => isObject(value)
-						? validateResult([value], { shape: only, model: nested(requested) })
+						? validateResult([value], only, { template: nested(requested) })
 						: ["expected nested resource"]
 					)(carried)
 
@@ -1110,7 +1108,7 @@ export function validateResult(values: readonly unknown[], {
 
 		return isString(value) ? isReference(value) ? undefined : ["expected absolute IRI"]
 			: target === undefined ? ["expected absolute IRI"]
-				: isObject(value) ? validateResult([value], { shape: target, model: nested(requested) })
+				: isObject(value) ? validateResult([value], target, { template: nested(requested) })
 					: ["expected IRI or resource"];
 
 	}
