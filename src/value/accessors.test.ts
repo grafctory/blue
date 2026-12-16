@@ -1342,14 +1342,14 @@ describe("blueprint", () => {
 		// @ts-expect-error test fixture: a model the type rejects, to exercise the runtime check
 		expect(() => blueprint(Catalogue, { tags: {} })).toThrow(TraceError);
 		// @ts-expect-error test fixture: a model the type rejects, to exercise the runtime check
-		expect(() => blueprint(Catalogue, { tags: {} })).toThrow("{range} expected a collection property");
+		expect(() => blueprint(Catalogue, { tags: {} })).toThrow("{range} expected collection property");
 	});
 
 	it("rejects properties collecting links stating no target", async () => {
 		// @ts-expect-error test fixture: a model the type rejects, to exercise the runtime check
 		expect(() => blueprint(Catalogue, { related: {} })).toThrow(TraceError);
 		// @ts-expect-error test fixture: a model the type rejects, to exercise the runtime check
-		expect(() => blueprint(Catalogue, { related: {} })).toThrow("{range} expected a collection property");
+		expect(() => blueprint(Catalogue, { related: {} })).toThrow("{range} expected collection property");
 	});
 
 	it("rejects properties the shape doesn't carry", async () => {

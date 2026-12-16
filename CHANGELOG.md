@@ -15,11 +15,22 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Allow `reference()` with no target shape, linking to any resource known only by its IRI: the link admits any
   absolute IRI, comes back as that IRI alone, and may be re-pointed at any target by an extending shape; a captive
   member over such a link is rejected as the shape is built, and `blueprint()` refuses a collection of such links
+- Validate partial resource updates with `validate(value, { shape, scope: "patch" })`: a patch is checked only on the
+  members it states, a member set to `null` is deleted, and a required member, the identifier and the class can't be
+  deleted; custom validators don't run against a patch, so a shape stating any still needs the merged resource
+  validated
+- Add `Delta<S>`, the type of a partial update to a resource of a shape, as a patch passing validation comes back
 
 ### Changed
 
 - **Breaking**: Make `ReferenceShape.target` optional, so code reading it off a shape must handle a link stating no
   target; read the resource shape behind a link through `getShapeTarget()`, which returns `undefined` for such a link
+- **Breaking**: Replace the `model` option of `validate()` with `scope`, naming what a value is validated as; migrate
+  `model: true` to `scope: "model"`, a template passed as `model` to `scope: template`, and drop `model: false`, as an
+  omitted `scope` validates a resource in its own right
+- **Breaking**: Reword validation messages to one style, dropping articles and opening each with a past participle,
+  as in `expected absolute IRI`, `{branches} unmatched value`, `{branches} ambiguous value` and
+  `unsupported collections`; clients matching message text must match the new wording
 
 ## [0.17.0](https://github.com/grafctory/blue/compare/v0.16.0...v0.17.0) - 2026-12-04
 

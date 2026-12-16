@@ -42,37 +42,6 @@ import type { Shape } from "./index.js";
 
 
 /**
- * The operators of every shape kind, filed under the kind they serve.
- *
- * @typeParam R The outcome the operators yield
- */
-type Operators<R> = {
-
-	readonly [K in Shape["kind"]]: (target: Extract<Shape, { kind: K }>, source: Extract<Shape, { kind: K }>) => R
-
-}
-
-/**
- * The value-domain constraints a scalar shape closes its domain with.
- */
-type Enumerated = {
-
-	readonly in?: readonly (number | string)[];
-	readonly hasValue?: readonly (number | string)[];
-
-}
-
-/**
- * The datatype a literal shape states its values are typed as.
- */
-type Datatyped = {
-
-	readonly datatype?: Reference;
-
-}
-
-
-/**
  * Reports whether a shape narrows an inherited one.
  *
  * Routes the pair to the operators of the kind they share, so that a caller holding two shapes tests the override
@@ -295,6 +264,37 @@ export function unite<V extends number | string>(
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * The operators of every shape kind, filed under the kind they serve.
+ *
+ * @typeParam R The outcome the operators yield
+ */
+type Operators<R> = {
+
+	readonly [K in Shape["kind"]]: (target: Extract<Shape, { kind: K }>, source: Extract<Shape, { kind: K }>) => R
+
+}
+
+/**
+ * The value-domain constraints a scalar shape closes its domain with.
+ */
+type Enumerated = {
+
+	readonly in?: readonly (number | string)[]
+	readonly hasValue?: readonly (number | string)[]
+
+}
+
+/**
+ * The datatype a literal shape states its values are typed as.
+ */
+type Datatyped = {
+
+	readonly datatype?: Reference
+
+}
+
 
 /**
  * Reports whether a resource shape standing in for an inherited one narrows it.

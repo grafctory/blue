@@ -562,7 +562,7 @@ export function collection<S extends Lazy<ResourceShape>, T extends Slice<S, T>>
 	const member: Optional<Member> = eager(shape).members[field];
 
 	return member?.kind === "property" ? member : error(new TraceError(
-		"invalid model", [{ [field]: ["{range} expected a collection property"] }]
+		"invalid model", [{ [field]: ["{range} expected collection property"] }]
 	));
 
 }
@@ -590,7 +590,7 @@ export function blueprint<S extends Lazy<ResourceShape>, T extends Slice<S, T>>(
 	const [field] = Object.keys(model);
 
 	return getShapeTarget(collection(shape, model).range.shape)
-		?? error(new TraceError("invalid model", [{ [field]: ["{range} expected a collection property"] }]));
+		?? error(new TraceError("invalid model", [{ [field]: ["{range} expected collection property"] }]));
 
 }
 

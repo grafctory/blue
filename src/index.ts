@@ -17,11 +17,11 @@
 /**
  * Linked data validation.
  *
- * Provides shape-based validation for the values, retrieval templates and retrieved data crossing a service boundary.
- * The {@link schema} function describes the payloads a shape admits as a JSON Schema, and the {@link validate}
- * function returns either the value, typed as the shape describes it, or a trace of every violation found. A shape
- * states once what a service accepts, so the description and the checks stay in one place instead of being restated
- * across the interfaces and entry points that exchange data with clients.
+ * Provides shape-based validation for the values, partial updates, retrieval templates and retrieved data crossing a
+ * service boundary. The {@link schema} function describes the payloads a shape admits as a JSON Schema, and the
+ * {@link validate} function returns either the value, typed as the shape describes it, or a trace of every violation
+ * found. A shape states once what a service accepts, so the description and the checks stay in one place instead of
+ * being restated across the interfaces and entry points that exchange data with clients.
  *
  * Shapes are stated with the per-kind modules {@link value! | value} gathers:
  *
@@ -80,7 +80,7 @@
  *
  * **Matching a value against a shape**
  *
- * The same shape answers three questions; the `model` option settles which is being asked:
+ * The same shape answers four questions. The `scope` option settles which one is asked:
  *
  * ```typescript
  * import { validate } from '@grafctory/blue';
@@ -90,13 +90,13 @@
  *   trace: trace => console.error(trace)
  * });
  *
- * validate(response, { shape: Product, model: { name: {} } });  // a retrieval, narrowed by what was asked for
- * validate(request, { shape: Product, model: true });           // a retrieval template, before it is issued
+ * validate(changes, { shape: Product, scope: "patch" });        // a partial update, before it is merged
+ * validate(request, { shape: Product, scope: "model" });        // a retrieval template, before it is issued
+ * validate(response, { shape: Product, scope: { name: {} } });  // a retrieval, narrowed by what was asked for
  * ```
  *
- * - omitted, or `false`, matches `value` against the shape as a resource in its own right
- * - a template matches `value` against the members that template asked for, and types what comes back accordingly
- * - `true` matches `value` against the shape as a template, asking whether the shape can serve what it requests
+ * Omitting `scope` validates a resource in its own right. Whatever the scope, a value that passes comes back typed as
+ * what it was validated as: a resource, a patch, a template, or a resource narrowed to the members a template named.
  *
  * > [!CAUTION]
  * > A template may draw on the full query language, including aggregate transforms, nested resources and whole
@@ -110,7 +110,7 @@
  * @see {@link https://www.w3.org/TR/shacl/ SHACL - Shapes Constraint Language}
  */
 
-import { isString, type Lazy, map, memo, opt, type Optional } from "@grafctory/core";
+import { isObject, isString, type Lazy, map, memo, opt, type Optional } from "@grafctory/core";
 import { type Some, some } from "@grafctory/core/arrays";
 import { createRelay, type Relay } from "@grafctory/core/relay";
 import type { Trace } from "@grafctory/core/trace";
@@ -121,9 +121,9 @@ import type { JSONSchema } from "json-schema-typed";
 import { enforce } from "./index.core.js";
 import { getShapeTarget } from "./reference/index.js";
 import type { Property, ResourceShape } from "./resource/index.js";
-import { validateResource, validateResult, validateTemplate } from "./resource/validator.js";
+import { validatePatch, validateResource, validateResult, validateTemplate } from "./resource/validator.js";
 import { date, email, instant, iri, time, timestamp, url } from "./string/index.js";
-import { eager, type Match, type Shape, type State } from "./value/index.js";
+import { type Delta, eager, type Match, type Shape, type State } from "./value/index.js";
 import { validateShape } from "./value/validator.js";
 
 
@@ -307,6 +307,28 @@ const schemas = memo((strict: boolean) => {
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
+ * The terms a value was validated against.
+ *
+ * Carries the shape and the options the verdict was reached under, so that a later validation is settled by the seal
+ * exactly where it asks for no more than the first one already granted.
+ */
+type Sealed = {
+
+	readonly scope: "state" | "patch" | "model" | Template
+	readonly shape: ResourceShape
+
+	readonly entry?: Reference
+
+	readonly stats?: boolean
+	readonly depth?: number
+	readonly limit?: number
+
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/**
  * Converts a resource shape into a JSON Schema.
  *
  * A resource is described as an object with one property per member. Like the shape, the object is closed and admits
@@ -352,7 +374,9 @@ const schemas = memo((strict: boolean) => {
  * @throws {@link !RangeError RangeError} If `shape` admits a {@link dictionary!dictionary | localised} value range at
  *     any depth, as a JSON Schema has no way to name the language tags keying each localised value it describes
  *
- * @see {@link https://json-schema.org/draft/2020-12/json-schema-validation#section-7.3 JSON Schema § 7.3 Defined Formats}
+ * @see [JSON Schema § 7.3 Defined Formats][formats]
+ *
+ * [formats]: https://json-schema.org/draft/2020-12/json-schema-validation#section-7.3
  */
 export function schema(shape: Lazy<ResourceShape>, {
 
@@ -440,8 +464,8 @@ export function model(shapes: Some<Lazy<ResourceShape>>): readonly ResourceShape
  *
  * Reports what a resource states wrongly, so that a caller may refuse it before it reaches the store holding it, and
  * hands back the resource itself where it passes, typed as the shape describes it. Every member the shape declares is
- * held to it and one it doesn't declare is rejected, the shape being closed; a member the shape admits no value for
- * may be left out.
+ * held to it, and a member the shape doesn't require may be left out. A member the shape doesn't declare is rejected,
+ * as the shape is closed and a resource may carry only the members it describes.
  *
  * > [!CAUTION]
  * > A captive member is expanded to whatever depth it reaches. Where a caller must be held to bare links, state
@@ -456,7 +480,7 @@ export function model(shapes: Some<Lazy<ResourceShape>>): readonly ResourceShape
  * @param value The value to validate as a resource
  * @param opts Validation options
  * @param opts.shape The shape the resource is matched against, possibly deferred to break definition cycles
- * @param opts.model Omitted, or `false`, to validate `value` as a resource in its own right
+ * @param opts.scope Omitted, or `"state"`, to validate `value` as a resource in its own right
  * @param opts.entry The identifier the resource is expected to be named by, where it states one at all
  * @param opts.depth The nesting a captive member may be expanded to, counting each resource it descends into; `0`
  *     refuses every expansion while still admitting the identifier naming the resource
@@ -468,7 +492,7 @@ export function model(shapes: Some<Lazy<ResourceShape>>): readonly ResourceShape
 export function validate<S extends Lazy<ResourceShape>>(value: unknown, opts: {
 
 	readonly shape: S
-	readonly model?: false
+	readonly scope?: "state"
 
 	readonly entry?: Reference
 	readonly depth?: number
@@ -488,56 +512,55 @@ export function validate<S extends Lazy<ResourceShape>>(value: unknown, opts: {
 }>;
 
 /**
- * Validates a retrieved resource against a shape, narrowed by the template that requested it.
+ * Validates a partial resource update against a shape.
  *
- * Reports what a retrieval brought back wrongly, so that a caller may refuse a malformed response before reading it,
- * and hands back the resource typed as the template asked for it. Only the members the template names are held to the
- * shape, so a partial retrieval passes on its own terms, and a member the template didn't ask for is rejected, the
- * caller having nowhere to put it. Reach for this where the shape fixes what may be asked for and the template varies
- * from one request to the next.
+ * Reports what a {@link @grafctory/qest!Patch | patch} states wrongly, so that a caller may refuse it before reading
+ * and merging the resource it changes, and hands back the patch itself where it passes, typed as {@link Delta} resolves
+ * it. A patch replaces each member it states whole, so only those members are held to the shape. A member it leaves out
+ * is kept as stored and isn't checked. A member it sets to `null` is deleted, which a required member, the identifier
+ * and the class refuse. A member the shape doesn't declare is rejected, as for a full resource.
  *
  * > [!IMPORTANT]
- * > The custom {@link ResourceShape.validators | checks} a shape states never run against a retrieved resource, even
- * > one the template asked for whole: they run only where a whole resource is validated in its own right.
+ * > The custom {@link ResourceShape.validators | checks} a shape states never run against a patch, as they read the
+ * > whole resource. Where a shape states any, the merged resource must still be validated in its own right.
  *
- * > [!NOTE]
- * > The template states which values are wanted and no longer what they are, so every type comes from the shape: the
- * > resource comes back as {@link Match} resolves it, keyed down to the members the template named. A polymorphic
- * > member, a projection column and a localised member come back as wide as the shape describes them.
+ * > [!CAUTION]
+ * > A captive member is expanded to whatever depth it reaches, as in {@link validate | a full resource}.
  *
  * > [!TIP]
- * > Revalidating a value against the same shape and template costs nothing, as
- * > {@link validate | validating a resource} explains.
+ * > Revalidating a value against the same shape costs nothing, as {@link validate | validating a resource} explains.
  *
- * @typeParam S The shape the resource is matched against
- * @typeParam M The template the resource was requested by
+ * @typeParam S The shape the patch is matched against
  *
- * @param value The value to validate as a retrieved resource
+ * @param value The value to validate as a partial update
  * @param opts Validation options
- * @param opts.shape The shape the resource is matched against, possibly deferred to break definition cycles
- * @param opts.model The template that requested it, narrowing both what is checked and what comes back
- * @param opts.entry The identifier the resource is expected to be named by, where it states one at all
+ * @param opts.shape The shape the patch is matched against, possibly deferred to break definition cycles
+ * @param opts.scope Must be `"patch"` to validate `value` as a partial update rather than as a resource
+ * @param opts.entry The identifier the patched resource is expected to be named by, where the patch states one at all
+ * @param opts.depth The nesting a captive member may be expanded to, counting each resource it descends into; `0`
+ *     refuses every expansion while still admitting the identifier naming the resource
  *
- * @returns A {@link Relay} carrying the resource where it passes and a trace of the violations where it doesn't
+ * @returns A {@link Relay} carrying the patch where it passes and a trace of the violations where it doesn't
  *
  * @throws {@link @grafctory/core!TraceError | TraceError} Where `shape` is malformed
  */
-export function validate<S extends Lazy<ResourceShape>, M extends Template>(value: unknown, opts: {
+export function validate<S extends Lazy<ResourceShape>>(value: unknown, opts: {
 
 	readonly shape: S
-	readonly model: M
+	readonly scope: "patch"
 
 	readonly entry?: Reference
+	readonly depth?: number
 
 }): Relay<{
 
 	/**
-	 * The resource as it stands, typed as the template asked for it; relayed where it passes.
+	 * The patch as it stands, typed as the shape describes its updates; relayed where it passes.
 	 */
-	readonly value: Match<S, M>
+	readonly value: Delta<S>
 
 	/**
-	 * The violations the retrieval brought back, keyed by the member at fault; relayed where it doesn't pass.
+	 * The violations the patch states, keyed by the member at fault; relayed where it doesn't pass.
 	 */
 	readonly trace: Optional<Trace>
 
@@ -546,10 +569,10 @@ export function validate<S extends Lazy<ResourceShape>, M extends Template>(valu
 /**
  * Validates a retrieval template against a shape.
  *
- * Reports each slot of a template that asks for something the shape cannot give, so that a caller may refuse a
- * request before issuing it, and hands back the template itself where it passes, held to what the service
- * guarantees. A template describes what to retrieve rather than what is held, so the value-domain constraints are
- * left alone and a slot the template omits is simply not asked for.
+ * Reports each slot of a template that asks for something the shape cannot give, so that a caller may refuse a request
+ * before issuing it. Where the template passes, it is handed back as it stands, held to what the service guarantees. A
+ * template describes what to retrieve rather than what is held, so the value-domain constraints are left alone. A slot
+ * the template leaves out is simply not asked for, and nothing is checked for it.
  *
  * > [!CAUTION]
  * > A template may draw on the full query language, including aggregate transforms, nested resources and whole
@@ -570,15 +593,15 @@ export function validate<S extends Lazy<ResourceShape>, M extends Template>(valu
  * > be paged, ordered and filtered at depth `0`, as long as its constraints test the values it holds as they stand.
  *
  * > [!TIP]
- * > Revalidating a value costs nothing where the second call asks for no more than the first, as
- * > {@link validate | validating a resource} explains.
+ * > Revalidating a value costs nothing where the second call asks for no more than the first. The earlier verdict is
+ * > read off the value itself, as {@link validate | validating a resource} explains.
  *
  * @typeParam T The template the shape admits
  *
  * @param value The value to validate as a retrieval template
  * @param opts Validation options
  * @param opts.shape The shape the template is matched against, possibly deferred to break definition cycles
- * @param opts.model Must be `true` to validate `value` as a template rather than as a resource
+ * @param opts.scope Must be `"model"` to validate `value` as a template rather than as a resource
  * @param opts.stats Whether to admit the transforms combining several values into one, such as `count` or `sum`;
  *     omitted, it refuses them, while a transform applied to each value on its own is always admitted
  * @param opts.depth The nesting a template may descend to, counting each resource it enters through a nested template
@@ -595,7 +618,7 @@ export function validate<S extends Lazy<ResourceShape>, M extends Template>(valu
 export function validate<T extends Template>(value: unknown, opts: {
 
 	readonly shape: Lazy<ResourceShape>
-	readonly model: true
+	readonly scope: "model"
 
 	readonly stats?: boolean
 	readonly depth?: number
@@ -616,12 +639,66 @@ export function validate<T extends Template>(value: unknown, opts: {
 }>;
 
 /**
+ * Validates a retrieved resource against a shape, narrowed by the template that requested it.
+ *
+ * Reports what a retrieval brought back wrongly, so that a caller may refuse a malformed response before reading it,
+ * and hands back the resource typed as the template asked for it. Only the members the template names are held to the
+ * shape, so a partial retrieval passes on its own terms. A member the template didn't ask for is rejected, as the
+ * caller has nowhere to put it. It suits a service where the shape fixes what may be asked for and templates vary.
+ *
+ * > [!IMPORTANT]
+ * > The custom {@link ResourceShape.validators | checks} a shape states never run against a retrieved resource, even
+ * > one the template asked for whole: they run only where a whole resource is validated in its own right.
+ *
+ * > [!NOTE]
+ * > The template states which values are wanted and no longer what they are, so every type comes from the shape: the
+ * > resource comes back as {@link Match} resolves it, keyed down to the members the template named. A polymorphic
+ * > member, a projection column and a localised member come back as wide as the shape describes them.
+ *
+ * > [!TIP]
+ * > Revalidating on the same shape and template costs nothing, as {@link validate | validating a resource} explains.
+ *
+ * @typeParam S The shape the resource is matched against
+ * @typeParam M The template the resource was requested by
+ *
+ * @param value The value to validate as a retrieved resource
+ * @param opts Validation options
+ * @param opts.shape The shape the resource is matched against, possibly deferred to break definition cycles
+ * @param opts.scope The template that requested it, narrowing both what is checked and what comes back
+ * @param opts.entry The identifier the resource is expected to be named by, where it states one at all
+ *
+ * @returns A {@link Relay} carrying the resource where it passes and a trace of the violations where it doesn't
+ *
+ * @throws {@link @grafctory/core!TraceError | TraceError} Where `shape` is malformed
+ */
+export function validate<S extends Lazy<ResourceShape>, M extends Template>(value: unknown, opts: {
+
+	readonly shape: S
+	readonly scope: M
+
+	readonly entry?: Reference
+
+}): Relay<{
+
+	/**
+	 * The resource as it stands, typed as the template asked for it; relayed where it passes.
+	 */
+	readonly value: Match<S, M>
+
+	/**
+	 * The violations the retrieval brought back, keyed by the member at fault; relayed where it doesn't pass.
+	 */
+	readonly trace: Optional<Trace>
+
+}>;
+
+/**
  * Validates a value against a shape.
  */
 export function validate(value: unknown, {
 
 	shape,
-	model,
+	scope = "state",
 
 	entry,
 
@@ -632,7 +709,7 @@ export function validate(value: unknown, {
 }: {
 
 	readonly shape: Lazy<Shape>
-	readonly model?: boolean | Template
+	readonly scope?: "state" | "patch" | "model" | Template
 
 	readonly entry?: Reference
 
@@ -653,16 +730,16 @@ export function validate(value: unknown, {
 
 			// a value outside a resource carries nothing to seal, so it is matched as it stands
 
-			const trace = validateShape([value], shape, { scope: model === true ? "model" : "state" });
+			const trace = validateShape([value], shape, { scope: scope === "model" ? "model" : "state" });
 
 			return trace !== undefined ? createRelay({ trace }) : createRelay({ value });
 
-		} else if ( model === true ) {
+		} else if ( scope === "model" ) {
 
 			const nesting = depth ?? 0; // resource validation reads an omitted depth as unbounded instead
 
 			return verify(
-				sealed => sealed.model === true
+				sealed => sealed.scope === "model"
 					&& (stats || !sealed.stats)
 					&& (sealed.depth ?? Infinity) <= nesting
 					&& (sealed.limit ?? Infinity) <= limit,
@@ -671,7 +748,7 @@ export function validate(value: unknown, {
 
 				{
 
-					model: true,
+					scope: "model",
 					shape,
 
 					stats,
@@ -683,17 +760,17 @@ export function validate(value: unknown, {
 				() => enforce(value, shape, { limit })
 			);
 
-		} else if ( model ) {
+		} else if ( isObject(scope) ) {
 
 			return verify(
-				sealed => equals(sealed.model, model)
+				sealed => equals(sealed.scope, scope)
 					&& (entry === undefined || sealed.entry === entry),
 
-				() => validateResult([value], { shape, model, entry }),
+				() => validateResult([value], { shape, model: scope, entry }),
 
 				{
 
-					model,
+					scope,
 					shape,
 
 					entry
@@ -704,15 +781,17 @@ export function validate(value: unknown, {
 		} else {
 
 			return verify(
-				sealed => sealed.model === false
+				sealed => sealed.scope === scope
 					&& (entry === undefined || sealed.entry === entry)
 					&& (depth === undefined || sealed.depth !== undefined && sealed.depth <= depth),
 
-				() => validateResource([value], shape, { entry, depth }),
+				() => scope === "patch"
+					? validatePatch([value], shape, { entry, depth })
+					: validateResource([value], shape, { entry, depth }),
 
 				{
 
-					model: false,
+					scope,
 					shape,
 
 					entry,
@@ -765,29 +844,9 @@ export function validate(value: unknown, {
 	 * Keys the violations of the single value validated by the member or slot at fault rather than by the value.
 	 */
 	function unkeyed(trace: Trace): Trace {
+
 		return trace.flatMap(entry => isString(entry) ? [entry] : Object.values(entry).flat());
+
 	}
-
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-/**
- * The terms a value was validated against.
- *
- * Carries the shape and the options the verdict was reached under, so that a later validation is settled by the seal
- * exactly where it asks for no more than the first one already granted.
- */
-type Sealed = {
-
-	readonly model: boolean | Template
-	readonly shape: ResourceShape
-
-	readonly entry?: Reference
-
-	readonly stats?: boolean
-	readonly depth?: number
-	readonly limit?: number
 
 }

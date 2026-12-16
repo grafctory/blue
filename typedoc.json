@@ -52,6 +52,8 @@
       "Value": "https://grafctory.github.io/qest/types/state.Value.html",
       "Values": "https://grafctory.github.io/qest/types/state.Values.html",
       "Dictionary": "https://grafctory.github.io/qest/types/state.Dictionary.html",
+      "Patch": "https://grafctory.github.io/qest/types/state.Patch.html",
+      "isVacuous": "https://grafctory.github.io/qest/functions/state.isVacuous.html",
       "Template": "https://grafctory.github.io/qest/types/model.Template.html",
       "Projection": "https://grafctory.github.io/qest/types/model.Projection.html",
       "Probe": "https://grafctory.github.io/qest/types/model.Probe.html"

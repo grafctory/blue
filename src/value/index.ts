@@ -45,12 +45,13 @@
  *
  * **Value types**
  *
- * {@link State} is the type of a value described by a shape, and {@link Draft} the type of a resource or collection
- * item to be persisted, with its identifier optional:
+ * {@link State} is the type of a value described by a shape, {@link Draft} the type of a resource or collection item
+ * to be persisted, with its identifier optional, and {@link Delta} the type of a partial update to a stored resource:
  *
  * ```typescript
  * type Item = State<typeof Product>;                           // { readonly id: Reference, readonly name: string, … }
  * type Seed = Draft<typeof Product>;                           // { readonly name: string, …, readonly id?: Reference }
+ * type Edit = Delta<typeof Product>;                           // { readonly name?: null | string, … }
  * ```
  *
  * {@link blueprint} resolves the shape a draft posted to a collection property must satisfy, so that a new item can be
@@ -90,7 +91,7 @@
 import type { Eager, Lazy, Optional } from "@grafctory/core";
 import { createNamespace, type Namespace } from "@grafctory/core/resource";
 import type { Binding, Criteria, Template } from "@grafctory/qest/model";
-import type { Resource, Value } from "@grafctory/qest/state";
+import type { Patch, Resource, Value } from "@grafctory/qest/state";
 import type { BooleanShape } from "../boolean/index.js";
 import type { DictionaryShape } from "../dictionary/index.js";
 import type { NumberShape } from "../number/index.js";
@@ -100,7 +101,9 @@ import type { Repeated, Retrieved } from "../resource/inference.js";
 import type { StringShape } from "../string/index.js";
 import type { UnionShape } from "../union/index.js";
 import type { Branch } from "../union/inference.js";
-import type { Blueprint, Collecting, Detailed, Drafted, Entries, Plain, Row, Sole, Wanted } from "./inference.js";
+import type {
+	Blueprint, Collecting, Detailed, Drafted, Entries, Patched, Plain, Row, Sole, Wanted
+} from "./inference.js";
 
 export { blueprint, collection, eager, effective, items } from "./accessors.js";
 
@@ -235,7 +238,24 @@ export type State<S extends Lazy<Shape>> =
  * @opaque
  */
 export type Draft<S extends Lazy<ResourceShape>, T = never> =
-	[Blueprint<S, T>] extends [never] ? never : Drafted<Blueprint<S, T>>;
+	[Blueprint<S, T>] extends [never] ? never : Drafted<Blueprint<S, T>>
+
+/**
+ * Resolves the partial update of a resource.
+ *
+ * Resolves to the {@link @grafctory/qest!Patch | patch} changing some members of a stored resource of the shape. A
+ * member the patch states replaces the stored one, a member it sets to `null` is deleted, and a member it leaves out is
+ * kept. Every member is optional. All but the identifier and the class may be `null`, which deletes the member.
+ *
+ * The bare {@link resource!ResourceShape | ResourceShape} resolves to any {@link @grafctory/qest!Patch | Patch}, so any
+ * patch is accepted where only a generic shape is known, as in code serving every resource shape alike.
+ *
+ * @typeParam S The resource shape, possibly deferred to break definition cycles
+ *
+ * @opaque
+ */
+export type Delta<S extends Lazy<ResourceShape>> =
+	ResourceShape extends Eager<S> ? Patch : Patched<S>
 
 
 /**

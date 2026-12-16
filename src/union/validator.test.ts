@@ -40,7 +40,7 @@ describe("validateUnion", () => {
 
 	it("keys a violation by element for a value belonging to no branch", async () => {
 
-		expect(validateUnion([true], shape)).toEqual([{ "0": [expect.stringContaining("no")] }]);
+		expect(validateUnion([true], shape)).toEqual([{ "0": [expect.stringContaining("unmatched")] }]);
 
 	});
 
@@ -48,7 +48,7 @@ describe("validateUnion", () => {
 
 		const trace = validateUnion(["hello", true, 42], shape);
 
-		expect(trace).toEqual([{ "1": [expect.stringContaining("no")] }]);
+		expect(trace).toEqual([{ "1": [expect.stringContaining("unmatched")] }]);
 
 	});
 
@@ -57,7 +57,7 @@ describe("validateUnion", () => {
 		const overlapping = union(string({ minLength: 1 }), string({ maxLength: 9 }));
 
 		expect(validateUnion(["hello"], overlapping))
-			.toEqual([{ "0": [expect.stringContaining("several")] }]);
+			.toEqual([{ "0": [expect.stringContaining("ambiguous")] }]);
 
 	});
 
@@ -72,7 +72,7 @@ describe("validateUnion", () => {
 	it("still rejects a placeholder fitting no branch", async () => {
 
 		expect(validateUnion([true], shape, { scope: "model" }))
-			.toEqual([{ "0": [expect.stringContaining("no")] }]);
+			.toEqual([{ "0": [expect.stringContaining("unmatched")] }]);
 
 	});
 

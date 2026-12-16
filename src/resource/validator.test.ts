@@ -15,7 +15,7 @@
  */
 
 import { isArray, isObject, type Optional } from "@grafctory/core";
-import { type Trace } from "@grafctory/core/trace";
+import type { Trace } from "@grafctory/core/trace";
 import type { Resource } from "@grafctory/qest/state";
 import { describe, expect, it } from "vitest";
 import { boolean } from "../boolean/index.js";
@@ -35,20 +35,7 @@ import {
 	type ResourceShape,
 	type as typed
 } from "./index.js";
-import { validateResource, validateResult, validateTemplate } from "./validator.js";
-
-
-function at(trace: unknown, ...path: readonly string[]): unknown {
-
-	return path.reduce<unknown>((node, key) => {
-
-		const keyed = isArray(node) ? node.find(entry => isObject(entry)) : node;
-
-		return isObject(keyed) ? keyed[key] : undefined;
-
-	}, trace);
-
-}
+import { validatePatch, validateResource, validateResult, validateTemplate } from "./validator.js";
 
 
 describe("validateResource", () => {
@@ -805,7 +792,9 @@ describe("validateResource", () => {
 		it("reports what a check finds, keyed by the name of the check", async () => {
 
 			function rated(resource: Resource): Optional<Trace> {
+
 				return resource["name"] === "Widget" ? undefined : ["expected a widget"];
+
 			}
 
 			const shape = resource({ validators: [rated] }, { name: required(string()) });
@@ -856,6 +845,213 @@ describe("validateResource", () => {
 
 });
 
+describe("validatePatch", () => {
+
+	const Product = resource({
+		id: id(),
+		type: typed(),
+		name: required(string({ minLength: 1 })),
+		price: optional(integer({ minInclusive: 0 })),
+		tags: multiple(string())
+	});
+
+	it("returns undefined for empty values", async () => {
+
+		expect(validatePatch([], Product)).toBeUndefined();
+
+	});
+
+	it("reports a value that is not a resource", async () => {
+
+		expect(validatePatch([42], Product)).toContainEqual(expect.stringContaining("{kind}"));
+
+	});
+
+	describe("stated members", () => {
+
+		it("admits a patch stating a valid subset of members", async () => {
+
+			expect(validatePatch([{ price: 10 }], Product)).toBeUndefined();
+
+		});
+
+		it("admits an empty patch", async () => {
+
+			expect(validatePatch([{}], Product)).toBeUndefined();
+
+		});
+
+		it("holds a stated member to its range, keyed by the member", async () => {
+
+			expect(at(validatePatch([{ price: -1 }], Product), "0", "price", "0"))
+				.toContainEqual(expect.stringContaining("{gte}"));
+
+		});
+
+		it("holds a stated member to its arity", async () => {
+
+			expect(at(validatePatch([{ tags: "sale" }], Product), "0", "tags"))
+				.toContainEqual(expect.stringContaining("{kind}"));
+
+		});
+
+		it("rejects a member the shape doesn't declare", async () => {
+
+			expect(at(validatePatch([{ nope: "x" }], Product), "0", "nope")).toBeDefined();
+
+		});
+
+		it("rejects a foreign member", async () => {
+
+			const Vendor = resource({ id: id() });
+			const shape = resource({ products: multiple(reference(Vendor), { foreign: true }) });
+
+			expect(validatePatch([{ products: ["base:/products/1"] }], shape)).toBeDefined();
+			expect(validatePatch([{ products: null }], shape)).toBeDefined();
+
+		});
+
+	});
+
+	describe("members left out", () => {
+
+		it("leaves a required member the patch doesn't state unchecked", async () => {
+
+			expect(validatePatch([{ tags: ["sale"] }], Product)).toBeUndefined();
+
+		});
+
+		it("reads a member stated as undefined as left out", async () => {
+
+			expect(validatePatch([{ name: undefined }], Product)).toBeUndefined();
+
+		});
+
+	});
+
+	describe("deleted members", () => {
+
+		it("admits deleting an optional member", async () => {
+
+			expect(validatePatch([{ price: null }], Product)).toBeUndefined();
+			expect(validatePatch([{ tags: null }], Product)).toBeUndefined();
+
+		});
+
+		it("admits clearing an optional member with a vacuous value", async () => {
+
+			const shape = resource({ vendor: optional(reference(resource({ id: id() }))) });
+
+			expect(validatePatch([{ tags: [] }], Product)).toBeUndefined();
+			expect(validatePatch([{ vendor: {} }], shape)).toBeUndefined();
+
+		});
+
+		it("reports deleting a required member as missing", async () => {
+
+			expect(at(validatePatch([{ name: null }], Product), "0", "name"))
+				.toContainEqual(expect.stringContaining("{minCount}"));
+
+		});
+
+		it("reports clearing a required member with a vacuous value as missing", async () => {
+
+			const shape = resource({ tags: nonempty(string()), vendor: required(reference(resource({ id: id() }))) });
+
+			expect(at(validatePatch([{ tags: [] }], shape), "0", "tags"))
+				.toContainEqual(expect.stringContaining("{minCount}"));
+			expect(at(validatePatch([{ vendor: {} }], shape), "0", "vendor"))
+				.toContainEqual(expect.stringContaining("{minCount}"));
+
+		});
+
+		it("rejects deleting the identifier", async () => {
+
+			expect(at(validatePatch([{ id: null }], Product), "0", "id")).toBeDefined();
+
+		});
+
+		it("rejects deleting the class", async () => {
+
+			expect(at(validatePatch([{ type: null }], Product), "0", "type")).toBeDefined();
+
+		});
+
+	});
+
+	describe("identifiers and classes", () => {
+
+		it("admits an identifier matching the stated entry", async () => {
+
+			expect(validatePatch([{ id: "base:/products/1" }], Product, { entry: "base:/products/1" }))
+				.toBeUndefined();
+
+		});
+
+		it("rejects an identifier mismatching the stated entry", async () => {
+
+			expect(validatePatch([{ id: "base:/products/2" }], Product, { entry: "base:/products/1" }))
+				.toBeDefined();
+
+		});
+
+		it("holds an identifier to the pattern the shape states", async () => {
+
+			const shape = resource({ pattern: "/products/{code}" }, { id: id() });
+
+			expect(validatePatch([{ id: "base:/products/1" }], shape)).toBeUndefined();
+			expect(validatePatch([{ id: "base:/vendors/1" }], shape)).toBeDefined();
+
+		});
+
+		it("holds a class to the one the shape declares", async () => {
+
+			const shape = resource({ class: "base:Product" }, { type: typed() });
+
+			expect(validatePatch([{ type: "base:Product" }], shape)).toBeUndefined();
+			expect(validatePatch([{ type: "base:Vendor" }], shape)).toBeDefined();
+
+		});
+
+	});
+
+	describe("captive members", () => {
+
+		const Part = resource({ id: id(), name: required(string()) });
+		const Assembly = resource({ parts: multiple(reference(Part), { captive: true }) });
+
+		it("holds an inline captive to the target shape as a full state", async () => {
+
+			expect(validatePatch([{ parts: [{ id: "base:/parts/1", name: "Bolt" }] }], Assembly)).toBeUndefined();
+			expect(validatePatch([{ parts: [{ id: "base:/parts/1" }] }], Assembly)).toBeDefined();
+
+		});
+
+		it("rejects an expansion beyond the stated depth", async () => {
+
+			expect(validatePatch([{ parts: [{ id: "base:/parts/1", name: "Bolt" }] }], Assembly, { depth: 0 }))
+				.toBeDefined();
+
+		});
+
+	});
+
+	describe("custom checks", () => {
+
+		it("leaves the checks the shape states out", async () => {
+
+			const shape = resource({
+				validators: [function whole() { return ["whole"]; }]
+			}, { name: required(string()) });
+
+			expect(validatePatch([{ name: "Widget" }], shape)).toBeUndefined();
+
+		});
+
+	});
+
+});
+
 describe("validateTemplate", () => {
 
 	/**
@@ -866,7 +1062,9 @@ describe("validateTemplate", () => {
 		shape: ResourceShape,
 		opts: Parameters<typeof validateTemplate>[2] = {}
 	): Optional<Trace> {
+
 		return validateTemplate(values, shape, { stats: true, depth: Infinity, limit: Infinity, ...opts });
+
 	}
 
 	const Vendor = resource({ id: id(), name: required(string()) });
@@ -1129,7 +1327,7 @@ describe("validateTemplate", () => {
 				const branched = resource({ of: optional(union(integer(), reference())) });
 
 				expect(at(validateOpen([{ of: { "1": { id: {} } } }], branched), "0", "of", "1"))
-					.toEqual(["{branches} no branch admits the placeholder"]);
+					.toEqual(["{branches} unmatched placeholder"]);
 
 			});
 
@@ -2861,7 +3059,7 @@ describe("validateResult", () => {
 				expect(at(validateResult([{ about: { id: "https://example.com/topics/1" } }], {
 					shape: Document,
 					model: { about: { id: {} } }
-				}), "0", "about", "0")).toEqual(["expected an absolute IRI"]);
+				}), "0", "about", "0")).toEqual(["expected absolute IRI"]);
 
 			});
 
@@ -2873,7 +3071,7 @@ describe("validateResult", () => {
 				expect(at(validateResult([{ about }], {
 					shape: Document,
 					model: { about: {} }
-				}), "0", "about", "0")).toEqual(["expected an absolute IRI"]);
+				}), "0", "about", "0")).toEqual(["expected absolute IRI"]);
 
 			});
 
@@ -3399,3 +3597,16 @@ describe("validateResult", () => {
 	});
 
 });
+
+
+function at(trace: unknown, ...path: readonly string[]): unknown {
+
+	return path.reduce<unknown>((node, key) => {
+
+		const keyed = isArray(node) ? node.find(entry => isObject(entry)) : node;
+
+		return isObject(keyed) ? keyed[key] : undefined;
+
+	}, trace);
+
+}

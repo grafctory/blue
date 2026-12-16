@@ -18,32 +18,32 @@
 import type { Lazy, Optional } from "@grafctory/core";
 import type { Tag } from "@grafctory/core/language";
 import type { Template } from "@grafctory/qest/model";
-import type { Reference, Resource, Value, Values } from "@grafctory/qest/state";
+import type { Patch, Reference, Resource, Value, Values } from "@grafctory/qest/state";
 import { assertType, describe, expectTypeOf, it, test } from "vitest";
-import { type BooleanShape } from "../boolean/index.js";
+import type { BooleanShape } from "../boolean/index.js";
 import { dictionary, type DictionaryShape } from "../dictionary/index.js";
 import { integer, number } from "../number/index.js";
 import { reference, type ReferenceShape } from "../reference/index.js";
-import { id, multiple, optional, type Property, required, resource, type ResourceShape } from "../resource/index.js";
+import {
+	id,
+	multiple,
+	optional,
+	type Property,
+	required,
+	resource,
+	type ResourceShape,
+	type as typed
+} from "../resource/index.js";
 import { string, type StringShape } from "../string/index.js";
 import { union } from "../union/index.js";
-import {
-	type Items,
-	type Draft,
-	type Frame,
-	type Model,
-	type Match,
-	type Range,
-	type Slice,
-	type State
-} from "./index.js";
+import type { Delta, Draft, Frame, Items, Match, Model, Range, Slice, State } from "./index.js";
 
 
 type LabelShape = {
 
-	readonly kind: "resource",
-	readonly classes: readonly Reference[],
-	readonly parents: [],
+	readonly kind: "resource"
+	readonly classes: readonly Reference[]
+	readonly parents: []
 
 	readonly members: {
 		readonly label: Property<StringShape, 1, 1>
@@ -242,6 +242,69 @@ describe("Draft", () => {
 
 		});
 
+	});
+
+});
+
+describe("Delta", () => {
+
+	it("should make every member optional and nullable", async () => {
+		expectTypeOf<Delta<typeof Note>>().toEqualTypeOf<{ readonly text?: null | string }>();
+	});
+
+	it("should keep the member naming the resource from being deleted", async () => {
+
+		expectTypeOf<Delta<typeof Member>>().toEqualTypeOf<{ readonly id?: string, readonly label?: null | string }>();
+
+		// @ts-expect-error - the identifier may not be deleted
+		assertType<Delta<typeof Member>>({ id: null });
+
+	});
+
+	it("should keep the member stating the class from being deleted", async () => {
+
+		const Typed = resource({ type: typed(), text: optional(string()) });
+
+		expectTypeOf<Delta<typeof Typed>>().toEqualTypeOf<{
+			readonly type?: State<typeof Typed>["type"]
+			readonly text?: null | string
+		}>();
+
+		// @ts-expect-error - the class may not be deleted
+		assertType<Delta<typeof Typed>>({ type: null });
+
+	});
+
+	it("should replace collections whole", async () => {
+		expectTypeOf<Delta<typeof Catalogue>>().toEqualTypeOf<{
+			readonly id?: string
+			readonly members?: null | readonly string[]
+			readonly notes?: null | readonly { readonly text: string }[]
+			readonly tags?: null | readonly string[]
+		}>();
+	});
+
+	it("should resolve inherited members", async () => {
+		expectTypeOf<Delta<typeof Special>>().toHaveProperty("extras").toEqualTypeOf<undefined | null | readonly string[]>();
+	});
+
+	it("should resolve deferred shapes", async () => {
+		expectTypeOf<Delta<() => typeof Member>>().toEqualTypeOf<Delta<typeof Member>>();
+	});
+
+	it("should resolve to any patch for the erased shape", async () => {
+		expectTypeOf<Delta<ResourceShape>>().toEqualTypeOf<Patch>();
+		expectTypeOf<Delta<Lazy<ResourceShape>>>().toEqualTypeOf<Patch>();
+	});
+
+	it("should admit the delta of any shape as a patch", async () => {
+		expectTypeOf<Delta<typeof Member>>().toExtend<Patch>();
+		expectTypeOf<Delta<typeof Catalogue>>().toExtend<Delta<ResourceShape>>();
+	});
+
+	it("should admit the delta of a generic shape as a patch", async () => {
+		// expectTypeOf defers on generic types: assignability is checked on a value of the generic instance instead
+		<S extends Lazy<ResourceShape>>(delta: Delta<S>) => assertType<Patch>(delta);
 	});
 
 });

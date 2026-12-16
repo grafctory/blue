@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { type Optional } from "@grafctory/core";
+import type { Lazy, Optional } from "@grafctory/core";
 import type { Relay } from "@grafctory/core/relay";
 import { createNamespace } from "@grafctory/core/resource";
 import { type Trace, TraceError } from "@grafctory/core/trace";
@@ -175,7 +175,9 @@ describe("schema", () => {
 		it("reports a shape embedding itself", async () => {
 
 			function Node(): ResourceShape {
+
 				return resource({ label: required(text), child: optional(Node) });
+
 			}
 
 			expect(() => schema(Node())).toThrow(TraceError);
@@ -597,7 +599,9 @@ describe("model", () => {
 	 * Lists the classes of a set of shapes, so that expectations name shapes by class rather than by identity.
 	 */
 	function classes(shapes: readonly ResourceShape[]) {
+
 		return shapes.map(getShapeClass);
+
 	}
 
 
@@ -756,11 +760,15 @@ describe("model", () => {
 		it("lists shapes linking each other once", async () => {
 
 			function Head() {
+
 				return resource({ class: ex.Head }, { id: id(), tail: optional(reference(Tail)) });
+
 			}
 
 			function Tail() {
+
 				return resource({ class: ex.Tail }, { id: id(), head: optional(reference(Head)) });
+
 			}
 
 			expect(classes(model(Head))).toEqual([ex.Head, ex.Tail]);
@@ -776,13 +784,17 @@ describe("validate", () => {
 	// the value where it passed, or undefined where it didn't
 
 	function value(relay: Relay<{ readonly value: unknown, readonly trace: Optional<Trace> }>): unknown {
+
 		return relay({ value: value => value, trace: () => undefined });
+
 	}
 
 	// the trace where it didn't pass, or undefined where it did
 
 	function trace(relay: Relay<{ readonly value: unknown, readonly trace: Optional<Trace> }>): Optional<Trace> {
+
 		return relay({ value: () => undefined, trace: trace => trace });
+
 	}
 
 
@@ -883,7 +895,9 @@ describe("validate", () => {
 		it("reports a shape embedding itself as the embedded definition is reached", async () => {
 
 			function Node(): ResourceShape {
+
 				return resource({ label: required(string()), child: optional(Node) });
+
 			}
 
 			expect(() => validate({ label: "a", child: { label: "b" } }, { shape: Node() })).toThrow(TraceError);
@@ -908,6 +922,89 @@ describe("validate", () => {
 
 	});
 
+	describe("a partial update", () => {
+
+		it("hands back the patch it admits", async () => {
+
+			expect(value(validate({ size: 10, tags: null }, { shape: Product, scope: "patch" })))
+				.toEqual({ size: 10, tags: null });
+
+		});
+
+		it("leaves a member the shape requires and the patch doesn't state unchecked", async () => {
+
+			expect(trace(validate({ size: 10 }, { shape: Product, scope: "patch" }))).toBeUndefined();
+
+		});
+
+		it("keys the trace by the member at fault rather than by the patch", async () => {
+
+			expect(trace(validate({ name: null }, { shape: Product, scope: "patch" })))
+				.toEqual([{ name: expect.anything() }]);
+
+		});
+
+		it("holds the patch to the identifier it is expected to be named by", async () => {
+
+			const stated = { id: "base:/products/1", size: 10 };
+
+			expect(value(validate(stated, { shape: Product, scope: "patch", entry: "base:/products/1" })))
+				.toEqual(stated);
+			expect(trace(validate(stated, { shape: Product, scope: "patch", entry: "base:/products/2" })))
+				.toBeDefined();
+
+		});
+
+		it("caps the expansion of captive members at the depth stated", async () => {
+
+			const Part = resource({ id: id(), name: required(string()) });
+			const Assembly = resource({ parts: multiple(reference(Part), { captive: true }) });
+
+			const stated = { parts: [{ id: "base:/parts/1", name: "Bolt" }] };
+
+			expect(value(validate(stated, { shape: Assembly, scope: "patch" }))).toEqual(stated);
+			expect(trace(validate(stated, { shape: Assembly, scope: "patch", depth: 0 }))).toBeDefined();
+
+		});
+
+		it("settles a second validation on the same terms off the first", async () => {
+
+			const validated = value(validate({ size: 10 }, { shape: Product, scope: "patch" }));
+
+			expect(value(validate(validated, { shape: Product, scope: "patch" }))).toBe(validated);
+
+		});
+
+		it("doesn't settle a full state validation off a patch", async () => {
+
+			const validated = value(validate({ size: 10 }, { shape: Product, scope: "patch" }));
+
+			expect(trace(validate(validated, { shape: Product }))).toBeDefined();
+
+		});
+
+		it("doesn't settle a patch validation off a full state", async () => {
+
+			const validated = value(validate({ name: "Widget" }, { shape: Product }));
+
+			expect(value(validate(validated, { shape: Product, scope: "patch" }))).not.toBe(validated);
+
+		});
+
+		it("matches a value outside a resource as a full state", async () => {
+
+			// ;(cast) the overloads keep "patch" to resource shapes, which this test steps past on purpose
+
+			const options = { shape: string(), scope: "patch" } as unknown as { shape: Lazy<ResourceShape> };
+
+			expect(value(validate("Widget", options))).toBe("Widget");
+			expect(trace(validate(42, options))).toBeDefined();
+			expect(trace(validate({}, options))).toBeDefined(); // a placeholder, which only a template admits
+
+		});
+
+	});
+
 	describe("arbitrary input", () => {
 
 		const shape = resource({ name: optional(string()), size: optional(integer()), tags: multiple(string()) });
@@ -923,7 +1020,7 @@ describe("validate", () => {
 		])("refuses %s in place of a resource", async (_label, stated) => {
 
 			expect(trace(validate(stated, { shape }))).toBeDefined();
-			expect(trace(validate(stated, { shape, model: true }))).toBeDefined();
+			expect(trace(validate(stated, { shape, scope: "model" }))).toBeDefined();
 
 		});
 
@@ -940,7 +1037,7 @@ describe("validate", () => {
 		])("refuses %s in place of a resource", async (_label, stated) => {
 
 			expect(trace(validate(stated, { shape }))).toBeDefined();
-			expect(trace(validate(stated, { shape, model: true }))).toBeDefined();
+			expect(trace(validate(stated, { shape, scope: "model" }))).toBeDefined();
 
 		});
 
@@ -953,7 +1050,7 @@ describe("validate", () => {
 		])("refuses a member name carrying %s", async (_label, name) => {
 
 			expect(trace(validate({ [name]: "Widget" }, { shape }))).toBeDefined();
-			expect(trace(validate({ [name]: "" }, { shape, model: true }))).toBeDefined();
+			expect(trace(validate({ [name]: "" }, { shape, scope: "model" }))).toBeDefined();
 
 		});
 
@@ -967,7 +1064,7 @@ describe("validate", () => {
 		])("refuses %s stated under a member", async (_label, stated) => {
 
 			expect(trace(validate({ name: stated }, { shape }))).toBeDefined();
-			expect(trace(validate({ name: stated }, { shape, model: true }))).toBeDefined();
+			expect(trace(validate({ name: stated }, { shape, scope: "model" }))).toBeDefined();
 
 		});
 
@@ -978,7 +1075,7 @@ describe("validate", () => {
 		])("refuses a number %s", async (_label, stated) => {
 
 			expect(trace(validate({ size: stated }, { shape }))).toBeDefined();
-			expect(trace(validate({ size: stated }, { shape, model: true }))).toBeDefined();
+			expect(trace(validate({ size: stated }, { shape, scope: "model" }))).toBeDefined();
 
 		});
 
@@ -1000,7 +1097,7 @@ describe("validate", () => {
 
 			expect(trace(validate({ child: { "bad-key": "x" } }, {
 				shape: nested,
-				model: true,
+				scope: "model",
 				depth: 1
 			}))).toBeDefined();
 			expect(trace(validate({ child: new Date() }, { shape: nested }))).toBeDefined();
@@ -1041,168 +1138,24 @@ describe("validate", () => {
 
 	});
 
-	describe("a retrieval", () => {
-
-		it("hands back the resource the template asked for", async () => {
-
-			const retrieved = { id: "base:/products/1", name: "Widget" };
-
-			expect(value(validate(retrieved, { shape: Product, model: { id: {}, name: {} } })))
-				.toEqual(retrieved);
-
-		});
-
-		it("leaves a member the template didn't ask for unchecked", async () => {
-
-			expect(value(validate({ id: "base:/products/1" }, { shape: Product, model: { id: {} } })))
-				.toEqual({ id: "base:/products/1" });
-
-		});
-
-		it("reports a member the template didn't ask for", async () => {
-
-			expect(trace(validate({ id: "base:/products/1", name: "Widget" }, {
-				shape: Product,
-				model: { id: {} }
-			}))).toBeDefined();
-
-		});
-
-		it("holds a member the template asked for to the shape", async () => {
-
-			expect(trace(validate({ name: 42 }, { shape: Product, model: { name: {} } }))).toBeDefined();
-
-		});
-
-		it("keys the trace by the member at fault rather than by the resource", async () => {
-
-			expect(trace(validate({ id: "base:/products/1", name: 42 }, {
-				shape: Product,
-				model: { id: {}, name: {} }
-			})))
-				.toEqual([{ name: expect.anything() }]);
-
-		});
-
-		it("holds the resource to the identifier it is expected to be named by", async () => {
-
-			const retrieved = { id: "base:/products/1" };
-
-			expect(trace(validate(retrieved, {
-				shape: Product,
-				model: { id: {} },
-				entry: "base:/products/2"
-			}))).toBeDefined();
-
-		});
-
-		it("leaves a member the shape requires and the template didn't ask for unchecked", async () => {
-
-			const shape = resource({ name: required(string()), size: required(integer()) });
-
-			expect(value(validate({ size: 42 }, { shape, model: { size: {} } })))
-				.toEqual({ size: 42 });
-
-		});
-
-		it("leaves several such members unchecked at once", async () => {
-
-			const shape = resource({
-				a: required(string()),
-				b: required(string()),
-				c: required(integer())
-			});
-
-			expect(value(validate({ c: 42 }, { shape, model: { c: {} } })))
-				.toEqual({ c: 42 });
-
-		});
-
-		it("admits a link brought back as the identifier naming it", async () => {
-
-			const retrieved = { vendor: "base:/vendors/1" };
-
-			expect(value(validate(retrieved, { shape: Product, model: { vendor: {} } })))
-				.toEqual(retrieved);
-
-		});
-
-		it("admits a link brought back as the resource behind it", async () => {
-
-			const retrieved = { vendor: { id: "base:/vendors/1", name: "Acme" } };
-
-			expect(value(validate(retrieved, { shape: Product, model: { vendor: { id: {}, name: {} } } })))
-				.toEqual(retrieved);
-
-		});
-
-		it("holds the resource behind a link to what the nested template asked for", async () => {
-
-			expect(trace(validate({ vendor: { id: "base:/vendors/1", name: "Acme" } }, {
-				shape: Product,
-				model: { vendor: { id: {} } }
-			}))).toBeDefined();
-
-		});
-
-		it("holds the resource behind a link to the shape of its target", async () => {
-
-			expect(trace(validate({ vendor: { name: 42 } }, {
-				shape: Product,
-				model: { vendor: { name: {} } }
-			}))).toBeDefined();
-
-		});
-
-		it("hands back a resource that cannot be written through", async () => {
-
-			// ;(cast) the relay hands back an unknown, which this test writes through on purpose
-
-			const validated = value(validate({ name: "Widget" }, {
-				shape: Product,
-				model: { name: {} }
-			})) as Record<string, unknown>;
-
-			expect(() => { validated["name"] = "Gadget"; }).toThrow();
-
-		});
-
-		it("settles a second validation on the same template off the first", async () => {
-
-			const validated = value(validate({ name: "Widget" }, { shape: Product, model: { name: {} } }));
-
-			expect(value(validate(validated, { shape: Product, model: { name: {} } }))).toBe(validated);
-
-		});
-
-		it("validates again where another template is asked about", async () => {
-
-			const validated = value(validate({ name: "Widget" }, { shape: Product, model: { name: {} } }));
-
-			expect(trace(validate(validated, { shape: Product, model: { size: {} } }))).toBeDefined();
-
-		});
-
-	});
-
 	describe("a retrieval template", () => {
 
 		it("hands back the template the shape can serve", async () => {
 
-			expect(value(validate({ id: {}, name: {} }, { shape: Product, model: true })))
+			expect(value(validate({ id: {}, name: {} }, { shape: Product, scope: "model" })))
 				.toEqual({ id: {}, name: {} });
 
 		});
 
 		it("reports a slot naming a member the shape doesn't declare", async () => {
 
-			expect(trace(validate({ unknown: {} }, { shape: Product, model: true }))).toBeDefined();
+			expect(trace(validate({ unknown: {} }, { shape: Product, scope: "model" }))).toBeDefined();
 
 		});
 
 		it("keys the trace by the slot at fault rather than by the template", async () => {
 
-			expect(trace(validate({ unknown: {} }, { shape: Product, model: true })))
+			expect(trace(validate({ unknown: {} }, { shape: Product, scope: "model" })))
 				.toEqual([{ unknown: expect.anything() }]);
 
 		});
@@ -1211,7 +1164,7 @@ describe("validate", () => {
 
 			const shape = resource({ size: optional(integer({ minInclusive: 10 })) });
 
-			expect(value(validate({ size: {} }, { shape, model: true }))).toEqual({ size: {} });
+			expect(value(validate({ size: {} }, { shape, scope: "model" }))).toEqual({ size: {} });
 
 		});
 
@@ -1219,7 +1172,7 @@ describe("validate", () => {
 
 			// ;(cast) the relay hands back an unknown, which this test writes through on purpose
 
-			const validated = value(validate({ name: {} }, { shape: Product, model: true })) as Record<string, unknown>;
+			const validated = value(validate({ name: {} }, { shape: Product, scope: "model" })) as Record<string, unknown>;
 
 			expect(() => { validated["name"] = [true]; }).toThrow();
 
@@ -1229,40 +1182,40 @@ describe("validate", () => {
 
 			const stated = { name: {} };
 
-			expect(value(validate(stated, { shape: Product, model: true }))).not.toBe(stated);
-			expect(value(validate(stated, { shape: Product, model: true }))).toEqual(stated);
+			expect(value(validate(stated, { shape: Product, scope: "model" }))).not.toBe(stated);
+			expect(value(validate(stated, { shape: Product, scope: "model" }))).toEqual(stated);
 
 		});
 
 		it("settles a second validation on the same terms off the first", async () => {
 
-			const validated = value(validate({ name: {} }, { shape: Product, model: true }));
+			const validated = value(validate({ name: {} }, { shape: Product, scope: "model" }));
 
-			expect(value(validate(validated, { shape: Product, model: true }))).toBe(validated);
+			expect(value(validate(validated, { shape: Product, scope: "model" }))).toBe(validated);
 
 		});
 
 		it("settles a second validation where the page served loosened", async () => {
 
-			const validated = value(validate({ tags: {} }, { shape: Product, model: true, limit: 10 }));
+			const validated = value(validate({ tags: {} }, { shape: Product, scope: "model", limit: 10 }));
 
-			expect(value(validate(validated, { shape: Product, model: true, limit: 100 }))).toBe(validated);
+			expect(value(validate(validated, { shape: Product, scope: "model", limit: 100 }))).toBe(validated);
 
 		});
 
 		it("validates again where the page served tightened", async () => {
 
-			const validated = value(validate({ tags: {} }, { shape: Product, model: true, limit: 100 }));
+			const validated = value(validate({ tags: {} }, { shape: Product, scope: "model", limit: 100 }));
 
-			expect(trace(validate(validated, { shape: Product, model: true, limit: 10 }))).toBeDefined();
+			expect(trace(validate(validated, { shape: Product, scope: "model", limit: 10 }))).toBeDefined();
 
 		});
 
 		it("validates again where the nesting allowed tightened", async () => {
 
-			const validated = value(validate({ vendor: { name: {} } }, { shape: Product, model: true, depth: 1 }));
+			const validated = value(validate({ vendor: { name: {} } }, { shape: Product, scope: "model", depth: 1 }));
 
-			expect(trace(validate(validated, { shape: Product, model: true, depth: 0 }))).toBeDefined();
+			expect(trace(validate(validated, { shape: Product, scope: "model", depth: 0 }))).toBeDefined();
 
 		});
 
@@ -1271,33 +1224,33 @@ describe("validate", () => {
 			const shape = resource({ items: multiple(reference(Product)) });
 			const template = { items: { "n=count:name": {} } };
 
-			const validated = value(validate(template, { shape, model: true, depth: 1, limit: 10, stats: true }));
+			const validated = value(validate(template, { shape, scope: "model", depth: 1, limit: 10, stats: true }));
 
-			expect(trace(validate(validated, { shape, model: true, depth: 1, limit: 10 }))).toBeDefined();
+			expect(trace(validate(validated, { shape, scope: "model", depth: 1, limit: 10 }))).toBeDefined();
 
 		});
 
 		it("settles a second validation where the stats admitted loosened", async () => {
 
-			const validated = value(validate({ name: {} }, { shape: Product, model: true }));
+			const validated = value(validate({ name: {} }, { shape: Product, scope: "model" }));
 
-			expect(value(validate(validated, { shape: Product, model: true, stats: true }))).toBe(validated);
+			expect(value(validate(validated, { shape: Product, scope: "model", stats: true }))).toBe(validated);
 
 		});
 
 		it("settles a second validation where the bounds left out are stated as 0", async () => {
 
-			const validated = value(validate({ name: {} }, { shape: Product, model: true }));
+			const validated = value(validate({ name: {} }, { shape: Product, scope: "model" }));
 
-			expect(value(validate(validated, { shape: Product, model: true, depth: 0, limit: 0 }))).toBe(validated);
+			expect(value(validate(validated, { shape: Product, scope: "model", depth: 0, limit: 0 }))).toBe(validated);
 
 		});
 
 		it("settles a second validation where the bounds were lifted", async () => {
 
-			const validated = value(validate({ vendor: { name: {} } }, { shape: Product, model: true, depth: 1 }));
+			const validated = value(validate({ vendor: { name: {} } }, { shape: Product, scope: "model", depth: 1 }));
 
-			expect(value(validate(validated, { shape: Product, model: true, depth: Infinity }))).toBe(validated);
+			expect(value(validate(validated, { shape: Product, scope: "model", depth: Infinity }))).toBe(validated);
 
 		});
 
@@ -1305,7 +1258,7 @@ describe("validate", () => {
 
 			// a nested template stands for the resource behind a link, which the link itself never admits
 
-			const validated = value(validate({ vendor: { name: {} } }, { shape: Product, model: true, depth: 1 }));
+			const validated = value(validate({ vendor: { name: {} } }, { shape: Product, scope: "model", depth: 1 }));
 
 			expect(validated).toEqual({ vendor: { name: {} } });
 			expect(trace(validate(validated, { shape: Product }))).toBeDefined();
@@ -1320,20 +1273,20 @@ describe("validate", () => {
 
 		it("admits bare retrieval where no bounds are stated", async () => {
 
-			expect(value(validate({ name: {}, vendor: {} }, { shape: Product, model: true })))
+			expect(value(validate({ name: {}, vendor: {} }, { shape: Product, scope: "model" })))
 				.toEqual({ name: {}, vendor: {} });
 
 		});
 
 		it("refuses a nested template where no depth is stated", async () => {
 
-			expect(trace(validate({ vendor: { name: {} } }, { shape: Product, model: true }))).toBeDefined();
+			expect(trace(validate({ vendor: { name: {} } }, { shape: Product, scope: "model" }))).toBeDefined();
 
 		});
 
 		it("refuses a collection where no limit is stated", async () => {
 
-			expect(trace(validate({ tags: {} }, { shape: Product, model: true }))).toBeDefined();
+			expect(trace(validate({ tags: {} }, { shape: Product, scope: "model" }))).toBeDefined();
 
 		});
 
@@ -1341,17 +1294,17 @@ describe("validate", () => {
 
 			const template = { items: { "n=count:name": {} } };
 
-			expect(trace(validate(template, { shape: Catalog, model: true, depth: 1, limit: 10 }))).toBeDefined();
-			expect(value(validate(template, { shape: Catalog, model: true, depth: 1, limit: 10, stats: true })))
+			expect(trace(validate(template, { shape: Catalog, scope: "model", depth: 1, limit: 10 }))).toBeDefined();
+			expect(value(validate(template, { shape: Catalog, scope: "model", depth: 1, limit: 10, stats: true })))
 				.toBeDefined();
 
 		});
 
 		it("reads bounds stated as 0 as the bounds left out", async () => {
 
-			expect(value(validate({ vendor: {} }, { shape: Product, model: true, depth: 0 }))).toEqual({ vendor: {} });
-			expect(trace(validate({ vendor: { name: {} } }, { shape: Product, model: true, depth: 0 }))).toBeDefined();
-			expect(trace(validate({ tags: {} }, { shape: Product, model: true, limit: 0 }))).toBeDefined();
+			expect(value(validate({ vendor: {} }, { shape: Product, scope: "model", depth: 0 }))).toEqual({ vendor: {} });
+			expect(trace(validate({ vendor: { name: {} } }, { shape: Product, scope: "model", depth: 0 }))).toBeDefined();
+			expect(trace(validate({ tags: {} }, { shape: Product, scope: "model", limit: 0 }))).toBeDefined();
 
 		});
 
@@ -1359,22 +1312,22 @@ describe("validate", () => {
 
 			const template = { items: { vendor: { name: {} } } };
 
-			expect(trace(validate(template, { shape: Catalog, model: true, depth: 1, limit: 10 }))).toBeDefined();
-			expect(value(validate(template, { shape: Catalog, model: true, depth: 2, limit: 10 }))).toBeDefined();
+			expect(trace(validate(template, { shape: Catalog, scope: "model", depth: 1, limit: 10 }))).toBeDefined();
+			expect(value(validate(template, { shape: Catalog, scope: "model", depth: 2, limit: 10 }))).toBeDefined();
 
 		});
 
 		it("admits any nesting, page and transform where the scope is lifted", async () => {
 
-			const scope = { depth: Infinity, limit: Infinity, stats: true };
+			const lifted = { depth: Infinity, limit: Infinity, stats: true };
 
 			expect(trace(validate({ items: { vendor: { name: {} }, tags: { "#": 0 } } }, {
 				shape: Catalog,
-				model: true, ...scope
+				scope: "model", ...lifted
 			})))
 				.toBeUndefined();
 
-			expect(trace(validate({ items: { "n=count:name": {} } }, { shape: Catalog, model: true, ...scope })))
+			expect(trace(validate({ items: { "n=count:name": {} } }, { shape: Catalog, scope: "model", ...lifted })))
 				.toBeUndefined();
 
 		});
@@ -1385,21 +1338,21 @@ describe("validate", () => {
 
 		it("holds a collection asking for no page to the one served", async () => {
 
-			expect(value(validate({ tags: {} }, { shape: Product, model: true, limit: 10 })))
+			expect(value(validate({ tags: {} }, { shape: Product, scope: "model", limit: 10 })))
 				.toEqual({ tags: { "#": 10 } });
 
 		});
 
 		it("leaves a page the template asked for alone", async () => {
 
-			expect(value(validate({ tags: { "#": 5 } }, { shape: Product, model: true, limit: 10 })))
+			expect(value(validate({ tags: { "#": 5 } }, { shape: Product, scope: "model", limit: 10 })))
 				.toEqual({ tags: { "#": 5 } });
 
 		});
 
 		it("refuses a page larger than the one served", async () => {
 
-			expect(trace(validate({ tags: { "#": 100 } }, { shape: Product, model: true, limit: 10 })))
+			expect(trace(validate({ tags: { "#": 100 } }, { shape: Product, scope: "model", limit: 10 })))
 				.toBeDefined();
 
 		});
@@ -1409,7 +1362,7 @@ describe("validate", () => {
 			const Inner = resource({ id: id(), tags: multiple(string()) });
 			const shape = resource({ items: multiple(reference(Inner)) });
 
-			expect(value(validate({ items: { tags: {} } }, { shape, model: true, depth: 1, limit: 10 })))
+			expect(value(validate({ items: { tags: {} } }, { shape, scope: "model", depth: 1, limit: 10 })))
 				.toEqual({ items: { tags: { "#": 10 }, "#": 10 } });
 
 		});
@@ -1420,7 +1373,7 @@ describe("validate", () => {
 			const B = resource({ id: id(), tags: multiple(string()) });
 			const shape = resource({ items: multiple(union(A, B)) });
 
-			expect(value(validate({ items: { "1": { tags: {} } } }, { shape, model: true, depth: 1, limit: 10 })))
+			expect(value(validate({ items: { "1": { tags: {} } } }, { shape, scope: "model", depth: 1, limit: 10 })))
 				.toEqual({ items: { "1": { tags: { "#": 10 } }, "#": 10 } });
 
 		});
@@ -1429,7 +1382,7 @@ describe("validate", () => {
 
 			const shape = resource({ items: multiple(reference(Product)) });
 
-			expect(value(validate({ items: { "n=name": {} } }, { shape, model: true, depth: 1, limit: 10 })))
+			expect(value(validate({ items: { "n=name": {} } }, { shape, scope: "model", depth: 1, limit: 10 })))
 				.toEqual({ items: { "n=name": {}, "#": 10 } });
 
 		});
@@ -1438,7 +1391,7 @@ describe("validate", () => {
 
 			expect(value(validate({ name: {}, vendor: { name: {} } }, {
 				shape: Product,
-				model: true,
+				scope: "model",
 				depth: 1,
 				limit: 10
 			})))
@@ -1450,15 +1403,171 @@ describe("validate", () => {
 
 			const shape = resource({ label: optional(dictionary(string(), { uniqueLang: true })) });
 
-			expect(value(validate({ label: { en: {} } }, { shape, model: true, limit: 10 })))
+			expect(value(validate({ label: { en: {} } }, { shape, scope: "model", limit: 10 })))
 				.toEqual({ label: { en: {} } });
 
 		});
 
 		it("leaves the template alone where the page served is unbounded", async () => {
 
-			expect(value(validate({ tags: {} }, { shape: Product, model: true, limit: Infinity })))
+			expect(value(validate({ tags: {} }, { shape: Product, scope: "model", limit: Infinity })))
 				.toEqual({ tags: {} });
+
+		});
+
+	});
+
+	describe("a retrieval", () => {
+
+		it("hands back the resource the template asked for", async () => {
+
+			const retrieved = { id: "base:/products/1", name: "Widget" };
+
+			expect(value(validate(retrieved, { shape: Product, scope: { id: {}, name: {} } })))
+				.toEqual(retrieved);
+
+		});
+
+		it("leaves a member the template didn't ask for unchecked", async () => {
+
+			expect(value(validate({ id: "base:/products/1" }, { shape: Product, scope: { id: {} } })))
+				.toEqual({ id: "base:/products/1" });
+
+		});
+
+		it("reports a member the template didn't ask for", async () => {
+
+			expect(trace(validate({ id: "base:/products/1", name: "Widget" }, {
+				shape: Product,
+				scope: { id: {} }
+			}))).toBeDefined();
+
+		});
+
+		it("holds a member the template asked for to the shape", async () => {
+
+			expect(trace(validate({ name: 42 }, { shape: Product, scope: { name: {} } }))).toBeDefined();
+
+		});
+
+		it("keys the trace by the member at fault rather than by the resource", async () => {
+
+			expect(trace(validate({ id: "base:/products/1", name: 42 }, {
+				shape: Product,
+				scope: { id: {}, name: {} }
+			})))
+				.toEqual([{ name: expect.anything() }]);
+
+		});
+
+		it("holds the resource to the identifier it is expected to be named by", async () => {
+
+			const retrieved = { id: "base:/products/1" };
+
+			expect(trace(validate(retrieved, {
+				shape: Product,
+				scope: { id: {} },
+				entry: "base:/products/2"
+			}))).toBeDefined();
+
+		});
+
+		it("leaves a member the shape requires and the template didn't ask for unchecked", async () => {
+
+			const shape = resource({ name: required(string()), size: required(integer()) });
+
+			expect(value(validate({ size: 42 }, { shape, scope: { size: {} } })))
+				.toEqual({ size: 42 });
+
+		});
+
+		it("leaves several such members unchecked at once", async () => {
+
+			const shape = resource({
+				a: required(string()),
+				b: required(string()),
+				c: required(integer())
+			});
+
+			expect(value(validate({ c: 42 }, { shape, scope: { c: {} } })))
+				.toEqual({ c: 42 });
+
+		});
+
+		it("admits a link brought back as the identifier naming it", async () => {
+
+			const retrieved = { vendor: "base:/vendors/1" };
+
+			expect(value(validate(retrieved, { shape: Product, scope: { vendor: {} } })))
+				.toEqual(retrieved);
+
+		});
+
+		it("admits a link brought back as the resource behind it", async () => {
+
+			const retrieved = { vendor: { id: "base:/vendors/1", name: "Acme" } };
+
+			expect(value(validate(retrieved, { shape: Product, scope: { vendor: { id: {}, name: {} } } })))
+				.toEqual(retrieved);
+
+		});
+
+		it("holds the resource behind a link to what the nested template asked for", async () => {
+
+			expect(trace(validate({ vendor: { id: "base:/vendors/1", name: "Acme" } }, {
+				shape: Product,
+				scope: { vendor: { id: {} } }
+			}))).toBeDefined();
+
+		});
+
+		it("holds the resource behind a link to the shape of its target", async () => {
+
+			expect(trace(validate({ vendor: { name: 42 } }, {
+				shape: Product,
+				scope: { vendor: { name: {} } }
+			}))).toBeDefined();
+
+		});
+
+		it("hands back a resource that cannot be written through", async () => {
+
+			// ;(cast) the relay hands back an unknown, which this test writes through on purpose
+
+			const validated = value(validate({ name: "Widget" }, {
+				shape: Product,
+				scope: { name: {} }
+			})) as Record<string, unknown>;
+
+			expect(() => { validated["name"] = "Gadget"; }).toThrow();
+
+		});
+
+		it("settles a second validation on the same template off the first", async () => {
+
+			const validated = value(validate({ name: "Widget" }, { shape: Product, scope: { name: {} } }));
+
+			expect(value(validate(validated, { shape: Product, scope: { name: {} } }))).toBe(validated);
+
+		});
+
+		it("validates again where another template is asked about", async () => {
+
+			const validated = value(validate({ name: "Widget" }, { shape: Product, scope: { name: {} } }));
+
+			expect(trace(validate(validated, { shape: Product, scope: { size: {} } }))).toBeDefined();
+
+		});
+
+		it("matches a value outside a resource as a full state", async () => {
+
+			// ;(cast) the overloads keep templates to resource shapes, which this test steps past on purpose
+
+			const options = { shape: string(), scope: { name: {} } } as unknown as { shape: Lazy<ResourceShape> };
+
+			expect(value(validate("Widget", options))).toBe("Widget");
+			expect(trace(validate(42, options))).toBeDefined();
+			expect(trace(validate({}, options))).toBeDefined(); // a placeholder, which only a template admits
 
 		});
 

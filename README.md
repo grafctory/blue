@@ -384,11 +384,43 @@ Two further options bound what a resource may carry: `entry` names the identifie
 by, and `depth` caps the nesting a captive member may be expanded to, with `0` refusing every expansion while still
 admitting the identifier naming the resource.
 
+The `scope` option selects what a value is validated as. Left out, as above, it validates a resource in its own right.
+The sections below cover partial updates, retrieved projections and retrieval templates.
+
+## Validating Patches
+
+A client changing some members of a resource sends a
+[patch](https://grafctory.github.io/qest/types/state.Patch.html). The `validate` function checks it on its own terms
+when the `scope` option is set to `"patch"`, so a service can refuse it before reading and merging the stored resource:
+
+```ts
+import { validate } from "@grafctory/blue";
+
+
+validate(changes, { shape: Product, scope: "patch" })({
+	value: changes => {
+		// changes is typed as Delta<typeof Product>
+	},
+	trace: trace => {
+		// trace describes validation violations
+	}
+});
+```
+
+A patch replaces each member it states whole, so only those members are checked. A member the patch leaves out is kept
+as stored. A member set to `null` is deleted, but a required member, the identifier and the class can't be deleted. A
+member the shape doesn't declare is rejected, as in a full resource. The `entry` and `depth` options also work as they
+do there, naming the identifier expected and capping how deep captive members expand.
+
+> [!IMPORTANT]
+> Custom validators don't run against a patch, as they read the whole resource. Where a shape states any, the merged
+> resource must still be validated in its own right once the patch is applied to it.
+
 ## Validating Projections
 
 When the projection template is not bonded to the shape (typically at API boundaries where `shape` defines the
-admissible surface and the projection arrives per request), pass `model` as a separate template argument. Only the
-members the template asked for are checked, and the result is narrowed to them:
+admissible surface and the projection arrives per request), pass the template as the `scope`. Only the members the
+template asked for are then checked, and the value that passes comes back narrowed to them:
 
 ```ts
 import { validate } from "@grafctory/blue";
@@ -396,7 +428,7 @@ import { validate } from "@grafctory/blue";
 
 const model = { id: {}, name: {} }; // projection requested by the caller
 
-validate(response, { shape: Product, model })({
+validate(response, { shape: Product, scope: model })({
 	value: product => {
 		// product is typed as Match<typeof Product, typeof model>
 	},
@@ -406,28 +438,28 @@ validate(response, { shape: Product, model })({
 });
 ```
 
-Constraints on members absent from `model` are not enforced, so an unrequested required member triggers no `minCount`
-violation, nor does a polymorphic member coming back empty where the template reaches only some of its variants, as the
-resource may hold another. A member the template didn't ask for is rejected all the same, as the caller has nowhere to
-put it. A reference member stating a target additionally accepts an expanded nested resource, validated against the
-target shape narrowed by the nested projection in `model`. Custom validators are not run, as they are written against a
-whole resource rather than the part of it a template asked for, even where the template asks for every member.
+Constraints on members absent from the template are not enforced, so an unrequested required member triggers no
+`minCount` violation, nor does a polymorphic member coming back empty where the template reaches only some of its
+variants, as the resource may hold another. A member the template didn't ask for is rejected all the same, as the caller
+has nowhere to put it. A reference member stating a target also accepts an expanded nested resource, validated against
+the target shape narrowed by the nested projection in the template. Custom validators are not run, as they are written
+against a whole resource rather than the part of it a template asked for, even where the template asks for every member.
 
 ## Validating Templates
 
 The same `validate` function validates retrieval
-[templates](https://grafctory.github.io/qest/types/model.Template.html) when the `model` option is set to `true`:
+[templates](https://grafctory.github.io/qest/types/model.Template.html) when the `scope` option is set to `"model"`:
 
 ```ts
 import { validate } from "@grafctory/blue";
 
 
-validate(data, { model: true, shape: Product });
+validate(data, { scope: "model", shape: Product });
 ```
 
 A template describes what to retrieve rather than what is held, so what it is held to is asking for something the shape
-can give: value constraints are left alone, a placeholder carrying no value of its own. A missing member is accepted as
-not requested, and an explicit `undefined` member reads the same way, marking one elided at construction time.
+can give: value constraints are left alone, a placeholder carrying no value of its own. A member that isn't wanted is
+left out of the template. A member stated as `undefined` is refused, like any other placeholder that isn't an object.
 
 Every leaf is the atomic placeholder `{}`, and a collection is the entry naming it, carrying the constraints that
 filter, sort and page it alongside the keys retrieving its values:
@@ -481,9 +513,9 @@ singly, and for each link only as the identifier naming its target. Three option
 - **`stats`**: admits the transforms combining several values into one (`count`, `sum`, `min`, `max`, `avg`)
 
 ```ts
-validate(data, { model: true, shape: Product, depth: 2, limit: 100 });
-validate(data, { model: true, shape: Product, stats: true, limit: 100 });
-validate(data, { model: true, shape: Product, depth: Infinity, limit: Infinity, stats: true });
+validate(data, { scope: "model", shape: Product, depth: 2, limit: 100 });
+validate(data, { scope: "model", shape: Product, stats: true, limit: 100 });
+validate(data, { scope: "model", shape: Product, depth: Infinity, limit: Infinity, stats: true });
 ```
 
 The depth counts the resources a template descends into, whether linked or embedded. A nested template descends into
@@ -491,8 +523,8 @@ one. Each step of the path a column or a constraint follows descends into one mo
 page, sort and filter a collection, as long as its constraints test the values the collection itself holds:
 
 ```ts
-validate({ vendor: {}, tags: { "#": 10, "^": "asc" } }, { model: true, shape: Product, limit: 100 }); // depth 0
-validate({ vendor: { name: {} } }, { model: true, shape: Product, depth: 1 });                          // depth 1
+validate({ vendor: {}, tags: { "#": 10, "^": "asc" } }, { scope: "model", shape: Product, limit: 100 }); // depth 0
+validate({ vendor: { name: {} } }, { scope: "model", shape: Product, depth: 1 });                          // depth 1
 ```
 
 > [!CAUTION]

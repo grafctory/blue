@@ -17,10 +17,9 @@
 /**
  * Resource state and template validation.
  *
- * Holds a value to what a shape admits and reports everything wrong with it at once, keyed by the member at fault:
- * {@link validateResource} for a resource in its own right, {@link validateResult} for one that came back narrowed by
- * the template that asked for it, and {@link validateTemplate} for a template itself, so that a request is refused
- * before it is issued rather than after it is served.
+ * Holds a value to what a shape admits and reports everything wrong with it at once, keyed by the member at fault. A
+ * resource is checked in its own right, as a partial update to a stored one, or as it came back narrowed by the
+ * template that asked for it. A template is checked too, so that a request is refused before it is issued.
  *
  * @module
  */
@@ -101,133 +100,59 @@ export function validateResource(values: readonly unknown[], shape: ResourceShap
 
 }: {
 
-	scope?: Scope
-	entry?: Reference
-	depth?: number
+	readonly scope?: Scope
+	readonly entry?: Reference
+	readonly depth?: number
 
 } = {}): Optional<Trace> {
 
-	return all(
-		// an embedded resource naming itself is told from an expanded link only here, against a value
+	return members(values, shape, { scope, entry, depth, partial: false });
 
-		() => checkId(shape),
+}
 
-		() => resources(values, shape, resource => all(
-			// every member the shape declares, keyed by its name
+/**
+ * Validates partial resource updates against a shape.
+ *
+ * Holds a {@link @grafctory/qest!Patch | patch} to the shape on its own terms, so that a caller may refuse it before
+ * reading and merging the resource it changes. A patch replaces each member it states whole, so a member valid on its
+ * own stays valid in the merged resource, and only the members it states are checked:
+ *
+ * - a member the patch states is held to everything the shape declares for it, its lower bound included
+ * - a member the patch leaves out, or states as `undefined`, is kept as stored and isn't checked
+ * - a member set to `null` or to an empty array is deleted, and so is a member reaching resources set to a
+ *   {@link @grafctory/qest!isVacuous | vacuous} record; a member holding plain values rejects a record as the wrong kind
+ * - a required member can't be deleted, and is reported as missing where a patch deletes it
+ * - the identifier and the class are held to the shape as in a full state, and can't be deleted
+ *
+ * The shape is closed, as for a full state: a member the shape doesn't declare is rejected, and so is a foreign one. A
+ * captive member is replaced by the resource it states, held to the target shape as a full state.
+ *
+ * > [!IMPORTANT]
+ * > The custom {@link ResourceShape.validators | checks} a shape states never run against a patch, as they read the
+ * > whole resource: where a shape states any, the merged resource must still be validated in its own right.
+ *
+ * @param values The patches to validate
+ * @param shape The shape the patches are matched against
+ * @param opts Validation options
+ * @param opts.entry The identifier the patched resources are expected to be named by, where they state one at all
+ * @param opts.depth The nesting a captive member may be expanded to, counting each resource it descends into; `0`
+ *     refuses every expansion while still admitting the identifier naming the resource
+ *
+ * @returns A trace of the violations found, or `undefined` where every patch matches `shape`
+ */
+export function validatePatch(values: readonly unknown[], shape: ResourceShape, {
 
-			...Object.entries(shape.members).map(([name, declared]) => () => fold(
-				declared.kind === "id" ? identifier(resource[name], shape, entry)
-					: declared.kind === "type" ? classifier(resource[name], shape)
-						: contents(resource[name], declared),
-				trace => [{ [name]: trace }]
-			)),
+	entry,
+	depth
 
-			// the shape is closed, so a field it doesn't declare is rejected
+}: {
 
-			...Object.keys(resource)
-				.filter(name => !Object.hasOwn(shape.members, name))
-				.map(name => () => [{ [name]: ["unexpected member"] }]),
+	readonly entry?: Reference
+	readonly depth?: number
 
-			// the checks the shape states on top of its members, held against full states alone
+} = {}): Optional<Trace> {
 
-			...(scope === "state" ? checks(resource, shape) : [])
-		)(undefined))
-	)(undefined);
-
-
-	/**
-	 * Validates the values a member carries against its range and cardinality.
-	 */
-	function contents(value: unknown, member: Property): Optional<Trace> {
-
-		const { range: { maxCount, shape: range }, foreign, captive } = member;
-
-		// a foreign member is written by the resources it points at, not by the one exposing it
-
-		if ( foreign ) {
-			return value !== undefined ? ["unexpected foreign member"] : undefined;
-		}
-
-		const resolved = eager(range);
-		const branches = getShapeBranches(resolved);
-
-		// a member reaching a resource reads a record carrying no content at any depth as nothing stated, as a resource
-		// stating no member at all names nothing to hold; one reaching a value reads it as a value of the wrong kind
-
-		const nesting = branches.some(branch =>
-			branch.kind === "reference" || branch.kind === "resource"
-		);
-
-		// a localised value is a value set in its own right, holding its strings per tag at the arity
-		// its own shape states: a member carries it whole, never in an array and never beside the
-		// other values, and the bounds stated for the member count the other values alone
-
-		const present = value === undefined || isArray(value, [])
-		|| nesting && isVacuous(value)
-		|| isBlank(value, branches) ? undefined : value;
-
-		const carried = (present === undefined ? [] : isArray(present) ? present : [present])
-			.filter(element => !(nesting && isVacuous(element)));
-
-		// the arity is reported first, then the values, then the cardinality
-
-		return isLocalised(present, branches, scope) ? elements(carried, resolved, captive)
-			: arity(present, maxCount, branches, scope)
-			?? elements(carried, resolved, captive)
-			?? counts(carried.length, member);
-
-	}
-
-	/**
-	 * Validates the elements a member carries, expanding the ones it holds captive.
-	 */
-	function elements(carried: readonly unknown[], range: Shape, captive: Optional<boolean>): Optional<Trace> {
-
-		const branches = getShapeBranches(range);
-		const [branch] = branches;
-
-		// captivity is stated on the member, so it reaches a target named through an alternative as well as a bare
-		// one: a sole alternative reports the obstacles it found, several are told apart by the one admitting the value
-
-		return !captive || !branches.some(alternative => alternative.kind === "reference")
-
-			? validateShape(carried, range, { scope })
-
-			: branches.length === 1 && branch.kind === "reference"
-
-				? array((value: unknown) => expanded(value, branch))(carried)
-
-				: array((value: unknown) => admitting(value, branches))(carried);
-
-	}
-
-	/**
-	 * Validates a captive element against several alternatives, expanding the ones naming a resource.
-	 */
-	function admitting(value: unknown, branches: readonly Shape[]): Optional<Trace> {
-
-		return verdict(branches.filter(alternative => alternative.kind === "reference"
-			? expanded(value, alternative) === undefined
-			: validateShape([value], alternative, { scope }) === undefined
-		), "value");
-
-	}
-
-	/**
-	 * Validates a captive element, stated either as a link or as the resource it points at.
-	 */
-	function expanded(value: unknown, range: ReferenceShape): Optional<Trace> {
-
-		const target = getShapeTarget(range);
-
-		// a link stating no target describes no resource to expand, so an object is held to the link and refused
-
-		return !isObject(value) || target === undefined ? validateShape([value], range, { scope })
-			: depth === undefined || depth > 0
-				? validateResource([value], target, { scope, depth: fold(depth, depth => depth-1) })
-				: ["exceeded the maximum nesting depth"];
-
-	}
+	return members(values, shape, { scope: "state", entry, depth, partial: true });
 
 }
 
@@ -368,12 +293,12 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 		return single
 
 			? unconstrained(value, localised
-					? "unexpected constraint on a localised member"
-					: "unexpected constraint on a single-valued member",
+					? "unexpected constraint on localised member"
+					: "unexpected constraint on single-valued member",
 				contents => model(contents, member.range, depth)
 			)
 
-			: limit === 0 ? ["disabled collections"]
+			: limit === 0 ? ["unsupported collections"]
 				: collection(value);
 
 
@@ -481,7 +406,7 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 
 			? isAtomic(value)
 				? branches.some(alternative => alternative.kind !== "resource") ? undefined
-					: ["{branches} no branch comes back as a value"]
+					: ["{branches} missing value branch"]
 				: localised && !isObject(value, (_, key) => isBranch(key)) ? locale(value)
 					: indexed(value, branches, depth)
 
@@ -522,7 +447,7 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 		 */
 		function variant(asked: unknown): Optional<Trace> {
 
-			return unconstrained(asked, "unexpected constraint on a union branch", contents =>
+			return unconstrained(asked, "unexpected constraint on union branch", contents =>
 
 				// an object read as a template never asks for tag ranges
 
@@ -531,7 +456,7 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 					: branches.some(branch => branch.kind === "dictionary"
 						? locale(contents) === undefined
 						: placeholder(contents, branch, depth) === undefined
-					) ? undefined : ["{branches} no branch admits the placeholder"]
+					) ? undefined : ["{branches} unmatched placeholder"]
 			);
 
 		}
@@ -550,7 +475,7 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 
 			return traces.some(trace => trace === undefined) ? undefined
 				: traces.length === 1 ? traces[0]
-					: [{ [name]: ["{branches} no branch admits the placeholder"] }];
+					: [{ [name]: ["{branches} unmatched placeholder"] }];
 
 		}
 
@@ -641,7 +566,7 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 			)
 
 			.map(([selector]) => () => [{
-				[selector]: ["expected a grouping-key or aggregate ordering/focus expression under grouping"]
+				[selector]: ["expected grouping key or aggregate under grouping"]
 			}])
 		)(undefined);
 
@@ -713,7 +638,7 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 
 			} else if ( !stats && aggregate(probe) ) {
 
-				return ["disabled aggregate transforms"];
+				return ["unsupported aggregate transforms"];
 
 			} else if ( shared.has(probe.target) ) {
 
@@ -725,7 +650,7 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 
 				return isString(range) ? [range] // the path the shape cannot resolve
 					: isArray(asked) ? ["unexpected array in projection value"]
-						: unconstrained(asked, "unexpected constraint in a projection column",
+						: unconstrained(asked, "unexpected constraint in projection column",
 							contents => model(contents, range, depth-probe.path.length)
 						);
 
@@ -774,7 +699,7 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 
 			} else if ( !stats && aggregate(probe) ) {
 
-				return ["disabled aggregate transforms"];
+				return ["unsupported aggregate transforms"];
 
 			} else {
 
@@ -864,7 +789,7 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 
 		return branches.length === 0 ? undefined // nothing to search, the string is immaterial
 			: branches.length > 1 ? branches.some(branch => keywords(value, [branch]) === undefined) ? undefined
-					: ["{branches} no branch admits the search"]
+					: ["{branches} unmatched search"]
 				: branch.kind === "string" || branch.kind === "dictionary"
 					? isString(value) ? undefined : ["expected string value"]
 					: [`unsupported constraint for <${branch.kind}> value`];
@@ -928,7 +853,7 @@ export function validateTemplate(values: readonly unknown[], shape: ResourceShap
 		// nothing; ranking requires one value per resource or group, a multi-valued key leaving no order to rank by
 
 		return value !== "asc" && value !== "desc" && !Number.isInteger(value)
-			? ["expected <asc>, <desc>, or integer value"]
+			? ["expected value in [asc, desc] or integer"]
 			: !single ? ["expected single-valued sort key"]
 				: undefined;
 
@@ -1141,9 +1066,9 @@ export function validateResult(values: readonly unknown[], {
 
 		return shape.uniqueLang === true
 
-			? isString(value) ? content(value) : ["{kind} expected the negotiated text"]
+			? isString(value) ? content(value) : ["{kind} expected negotiated text"]
 
-			: !isArray<string>(value, isString) ? ["{kind} expected an array of the negotiated text"]
+			: !isArray<string>(value, isString) ? ["{kind} expected array of negotiated texts"]
 				: array(content)(value);
 
 	}
@@ -1169,7 +1094,7 @@ export function validateResult(values: readonly unknown[], {
 
 					? array((value: unknown) => isObject(value)
 						? validateResult([value], { shape: only, model: nested(requested) })
-						: ["expected a nested resource"]
+						: ["expected nested resource"]
 					)(carried)
 
 					: validateShape(carried, only);
@@ -1183,10 +1108,10 @@ export function validateResult(values: readonly unknown[], {
 
 		// a link stating no target describes no resource to come back as, so only its identifier is admitted
 
-		return isString(value) ? isReference(value) ? undefined : ["expected an absolute IRI"]
-			: target === undefined ? ["expected an absolute IRI"]
+		return isString(value) ? isReference(value) ? undefined : ["expected absolute IRI"]
+			: target === undefined ? ["expected absolute IRI"]
 				: isObject(value) ? validateResult([value], { shape: target, model: nested(requested) })
-					: ["expected an IRI or the resource itself"];
+					: ["expected IRI or resource"];
 
 	}
 
@@ -1203,7 +1128,7 @@ export function validateResult(values: readonly unknown[], {
 		const malformed = keys.filter(key => !isBranch(key));
 
 		return !indexed ? verdict(branches.filter(admits => fits(value, admits, requested)), "value")
-			: malformed.length > 0 ? all(...malformed.map(key => () => [{ [key]: ["expected a branch key"] }]))(undefined)
+			: malformed.length > 0 ? all(...malformed.map(key => () => [{ [key]: ["expected branch key"] }]))(undefined)
 				: verdict(branches.filter(admits => keys.some(key => fits(value, admits, fields[key]))), "value");
 
 	}
@@ -1257,6 +1182,168 @@ export function validateResult(values: readonly unknown[], {
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
+ * Validates resources against the members a shape declares.
+ *
+ * @param values The values to validate
+ * @param shape The shape the values are matched against
+ * @param opts Validation options
+ * @param opts.scope The strictness the shape is enforced at
+ * @param opts.entry The identifier the resources are expected to be named by, where they state one at all
+ * @param opts.depth The nesting a captive member may be expanded to
+ * @param opts.partial Whether the values are patches, held only on the members they state, deleting the members they
+ *     set to `null`, and exempt from the custom checks the shape states on top of its members
+ *
+ * @returns A trace of the violations found, or `undefined` where every value matches `shape`
+ */
+function members(values: readonly unknown[], shape: ResourceShape, {
+
+	scope,
+
+	entry,
+	depth,
+
+	partial
+
+}: {
+
+	readonly scope: Scope
+	readonly entry: Optional<Reference>
+	readonly depth: Optional<number>
+
+	readonly partial: boolean
+
+}): Optional<Trace> {
+
+	return all(
+		// an embedded resource naming itself is told from an expanded link only here, against a value
+
+		() => checkId(shape),
+
+		() => resources(values, shape, resource => all(
+			// every member the shape declares, keyed by its name; a patch leaves the members it doesn't state as stored
+
+			...Object.entries(shape.members)
+				.filter(([name]) => !partial || resource[name] !== undefined)
+				.map(([name, declared]) => () => fold(
+					declared.kind === "id" ? identifier(resource[name], shape, entry)
+						: declared.kind === "type" ? classifier(resource[name], shape)
+							: contents(resource[name], declared),
+					trace => [{ [name]: trace }]
+				)),
+
+			// the shape is closed, so a field it doesn't declare is rejected
+
+			...Object.keys(resource)
+				.filter(name => !Object.hasOwn(shape.members, name))
+				.map(name => () => [{ [name]: ["unexpected member"] }]),
+
+			// the checks the shape states on top of its members, held against full states alone
+
+			...(scope === "state" && !partial ? checks(resource, shape) : [])
+		)(undefined))
+	)(undefined);
+
+
+	/**
+	 * Validates the values a member carries against its range and cardinality.
+	 */
+	function contents(value: unknown, member: Property): Optional<Trace> {
+
+		const { range: { maxCount, shape: range }, foreign, captive } = member;
+
+		// a foreign member is written by the resources it points at, not by the one exposing it
+
+		if ( foreign ) {
+			return value !== undefined ? ["unexpected foreign member"] : undefined;
+		}
+
+		const resolved = eager(range);
+		const branches = getShapeBranches(resolved);
+
+		// a member reaching a resource reads a record carrying no content at any depth as nothing stated, as a resource
+		// stating no member at all names nothing to hold; one reaching a value reads it as a value of the wrong kind
+
+		const nesting = branches.some(branch =>
+			branch.kind === "reference" || branch.kind === "resource"
+		);
+
+		// a localised value is a value set in its own right, holding its strings per tag at the
+		// arity its own shape states: a member carries it whole, never in an array and never beside
+		// the other values, and the bounds stated for the member count the other values alone; a
+		// member a patch deletes is left without values, so that a required one is reported as missing
+
+		const present = value === undefined || isArray(value, [])
+		|| partial && value === null
+		|| nesting && isVacuous(value)
+		|| isBlank(value, branches) ? undefined : value;
+
+		const carried = (present === undefined ? [] : isArray(present) ? present : [present])
+			.filter(element => !(nesting && isVacuous(element)));
+
+		// the arity is reported first, then the values, then the cardinality
+
+		return isLocalised(present, branches, scope) ? elements(carried, resolved, captive)
+			: arity(present, maxCount, branches, scope)
+			?? elements(carried, resolved, captive)
+			?? counts(carried.length, member);
+
+	}
+
+	/**
+	 * Validates the elements a member carries, expanding the ones it holds captive.
+	 */
+	function elements(carried: readonly unknown[], range: Shape, captive: Optional<boolean>): Optional<Trace> {
+
+		const branches = getShapeBranches(range);
+		const [branch] = branches;
+
+		// captivity is stated on the member, so it reaches a target named through an alternative as well as a bare
+		// one: a sole alternative reports the obstacles it found, several are told apart by the one admitting the value
+
+		return !captive || !branches.some(alternative => alternative.kind === "reference")
+
+			? validateShape(carried, range, { scope })
+
+			: branches.length === 1 && branch.kind === "reference"
+
+				? array((value: unknown) => expanded(value, branch))(carried)
+
+				: array((value: unknown) => admitting(value, branches))(carried);
+
+	}
+
+	/**
+	 * Validates a captive element against several alternatives, expanding the ones naming a resource.
+	 */
+	function admitting(value: unknown, branches: readonly Shape[]): Optional<Trace> {
+
+		return verdict(branches.filter(alternative => alternative.kind === "reference"
+			? expanded(value, alternative) === undefined
+			: validateShape([value], alternative, { scope }) === undefined
+		), "value");
+
+	}
+
+	/**
+	 * Validates a captive element, stated either as a link or as the resource it points at; a resource stated inline
+	 * replaces the captive whole, so it is held to the target shape as a full state even within a patch.
+	 */
+	function expanded(value: unknown, range: ReferenceShape): Optional<Trace> {
+
+		const target = getShapeTarget(range);
+
+		// a link stating no target describes no resource to expand, so an object is held to the link and refused
+
+		return !isObject(value) || target === undefined ? validateShape([value], range, { scope })
+			: depth === undefined || depth > 0
+				? validateResource([value], target, { scope, depth: fold(depth, depth => depth-1) })
+				: ["exceeded maximum nesting depth"];
+
+	}
+
+}
+
+/**
  * Checks that no member carries an embedded resource naming itself.
  *
  * An embedded resource has no identity of its own, so it states no identifier. A linked resource legitimately states
@@ -1275,7 +1362,7 @@ function checkId(shape: ResourceShape): Optional<Trace> {
 	return all(...Object.entries(shape.members)
 		.flatMap(([name, member]) => member.kind === "property" ? getShapeBranches(member.range.shape)
 				.filter(branch => branch.kind === "resource" && named(branch) !== undefined)
-				.map(() => fail([`{id} unexpected identifier in the resource embedded under <${name}>`]))
+				.map(() => fail([`{id} unexpected identifier in resource embedded under <${name}>`]))
 			: []
 		)
 	)(undefined);
@@ -1317,8 +1404,8 @@ function resources(
  */
 function verdict(matched: readonly Shape[], subject: string): Optional<Trace> {
 
-	return matched.length === 0 ? [`{branches} no branch admits the ${subject}`]
-		: matched.length > 1 ? [`{branches} several branches admit the ${subject}`]
+	return matched.length === 0 ? [`{branches} unmatched ${subject}`]
+		: matched.length > 1 ? [`{branches} ambiguous ${subject}`]
 			: undefined;
 
 }
@@ -1338,9 +1425,9 @@ function arity(
 	const scalar = maxCount === 1;
 
 	return isArray(present) && present.some(element => isLocalised(element, branches, scope))
-		? ["{kind} expected a single localised value"]
+		? ["{kind} expected single localised value"]
 		: present !== undefined && scalar === isArray(present)
-			? [scalar ? "{kind} expected a single value" : "{kind} expected an array of values"]
+			? [scalar ? "{kind} expected single value" : "{kind} expected array of values"]
 			: undefined;
 
 }
@@ -1378,8 +1465,8 @@ function retrieving(value: unknown): unknown {
  */
 function marked(value: unknown): Optional<Trace> {
 
-	return isArray(value) ? ["{kind} expected a single value"]
-		: !isReference(value) ? ["{kind} expected an absolute IRI"]
+	return isArray(value) ? ["{kind} expected single value"]
+		: !isReference(value) ? ["{kind} expected absolute IRI"]
 			: undefined;
 
 }
@@ -1440,7 +1527,7 @@ function identifier(value: unknown, shape: ResourceShape, entry: Optional<Refere
 		&& fail([`{entry} mismatched entry <${entry}>`]),
 
 		(pattern !== undefined && !(iri !== undefined && match(iri, pattern)))
-		&& fail([`{pattern} expected an IRI matching pattern <${pattern}>`]),
+		&& fail([`{pattern} expected IRI matching pattern <${pattern}>`]),
 
 		(allowed !== undefined && !(iri !== undefined && allowed.includes(iri)))
 		&& fail([`{in} expected values in [${allowed.join(", ")}]`]),
@@ -1468,7 +1555,7 @@ function classifier(value: unknown, shape: ResourceShape): Optional<Trace> {
 		(iri !== undefined && iri !== declared)
 		&& fail([declared === undefined
 			? `{class} unexpected class without one declared`
-			: `{class} expected the declared class <${declared}>`
+			: `{class} expected declared class <${declared}>`
 		])
 	)(undefined);
 

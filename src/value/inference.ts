@@ -94,6 +94,21 @@ export type Drafted<S extends Lazy<ResourceShape>> =
 		& { readonly [K in keyof I as K extends Identifier<S> ? K : never]?: I[K] }
 	> : never
 
+/**
+ * Resolves the partial update of a resource.
+ *
+ * Resolves to the state of the shape with every member optional. Every member but the identifier and the class is also
+ * nullable, as a patch may delete any member but those two by setting it to `null`.
+ *
+ * @typeParam S The resource shape, possibly deferred to break definition cycles
+ */
+export type Patched<S extends Lazy<ResourceShape>> =
+	State<S> extends infer I ? Joined<{
+		readonly [K in keyof I]?: Carried<S>[K & keyof Carried<S>] extends { readonly kind: "id" | "type" }
+			? I[K]
+			: null | I[K]
+	}> : never
+
 
 //// Retrieval Models //////////////////////////////////////////////////////////////////////////////////////////////////
 

@@ -69,8 +69,8 @@ export function validateUnion(values: readonly unknown[], shape: UnionShape, {
 
 		const matched = matching(value, branches, scope);
 
-		return matched.length === 0 ? ["{branches} no branch admits the value"]
-			: scope !== "model" && matched.length > 1 ? ["{branches} several branches admit the value"]
+		return matched.length === 0 ? ["{branches} unmatched value"]
+			: scope !== "model" && matched.length > 1 ? ["{branches} ambiguous value"]
 				: undefined;
 
 	})(values);
