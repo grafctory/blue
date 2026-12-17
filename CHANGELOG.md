@@ -8,7 +8,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 > [!NOTE]
 > Published as `@grafctory/blue` from version 0.15.1; earlier versions were published as `@metreeca/blue`.
 
-## [0.18.0](https://github.com/grafctory/blue/compare/v0.17.0...HEAD)
+## [Unreleased](https://github.com/grafctory/blue/compare/v0.18.0...HEAD)
+
+## [0.18.0](https://github.com/grafctory/blue/compare/v0.17.0...v0.18.0) - 2026-12-17
 
 ### Added
 
