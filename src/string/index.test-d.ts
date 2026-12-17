@@ -20,9 +20,11 @@ import { type State } from "../value/index.js";
 import { multiple, optional, required, resource } from "../resource/index.js";
 import { union } from "../union/index.js";
 import {
+	base64,
 	date,
 	duration,
 	email,
+	hex,
 	instant,
 	iri,
 	markdown,
@@ -40,71 +42,131 @@ import {
 
 describe("string", () => {
 
-	test("string → StringShape without datatype", () => {
+	test("string → StringShape without datatype", async () => {
+
 		expectTypeOf(string()).toEqualTypeOf<StringShape<string, undefined>>();
+
 	});
 
-	test("string → StringShape with the stated datatype", () => {
+	test("string → StringShape with the stated datatype", async () => {
+
 		expectTypeOf(string({ datatype: xsd.date })).toEqualTypeOf<StringShape<string, typeof xsd.date>>();
+
 	});
 
-	test("text → StringShape without datatype", () => {
+	test("text → StringShape without datatype", async () => {
+
 		expectTypeOf(text()).toEqualTypeOf<StringShape<string, undefined>>();
+
 	});
 
-	test("markdown → StringShape without datatype", () => {
+	test("markdown → StringShape without datatype", async () => {
+
 		expectTypeOf(markdown()).toEqualTypeOf<StringShape<string, undefined>>();
+
 	});
 
-	test("email → StringShape", () => {
+	test("email → StringShape", async () => {
+
 		expectTypeOf(email()).toEqualTypeOf<StringShape>();
+
 	});
 
-	test("phone → StringShape", () => {
+	test("phone → StringShape", async () => {
+
 		expectTypeOf(phone()).toEqualTypeOf<StringShape>();
+
 	});
 
-	test("iri → StringShape", () => {
+	test("iri → StringShape", async () => {
+
 		expectTypeOf(iri()).toEqualTypeOf<StringShape>();
+
 	});
 
-	test("url → StringShape", () => {
+	test("url → StringShape", async () => {
+
 		expectTypeOf(url()).toEqualTypeOf<StringShape>();
+
 	});
 
-	test("tag → StringShape", () => {
+	test("tag → StringShape", async () => {
+
 		expectTypeOf(tag()).toEqualTypeOf<StringShape>();
+
 	});
 
-	test("year → StringShape", () => {
+	test("year → StringShape", async () => {
+
 		expectTypeOf(year()).toEqualTypeOf<StringShape>();
+
 	});
 
-	test("date → StringShape", () => {
+	test("date → StringShape", async () => {
+
 		expectTypeOf(date()).toEqualTypeOf<StringShape>();
+
 	});
 
-	test("time → StringShape", () => {
+	test("time → StringShape", async () => {
+
 		expectTypeOf(time()).toEqualTypeOf<StringShape>();
+
 	});
 
-	test("instant → StringShape", () => {
+	test("instant → StringShape", async () => {
+
 		expectTypeOf(instant()).toEqualTypeOf<StringShape>();
+
 	});
 
-	test("timestamp → StringShape", () => {
+	test("timestamp → StringShape", async () => {
+
 		expectTypeOf(timestamp()).toEqualTypeOf<StringShape>();
+
 	});
 
-	test("duration → StringShape", () => {
+	test("duration → StringShape", async () => {
+
 		expectTypeOf(duration()).toEqualTypeOf<StringShape>();
+
 	});
 
-	test("StringShape → string", () => {
+	test("hex → StringShape", async () => {
+
+		expectTypeOf(hex()).toEqualTypeOf<StringShape>();
+
+	});
+
+	test("enumerated hex → admitted values", async () => {
+
+		const shape = hex({ in: ["00", "FF"] });
+
+		expectTypeOf<State<typeof shape>>().toEqualTypeOf<"00" | "FF">();
+
+	});
+
+	test("base64 → StringShape", async () => {
+
+		expectTypeOf(base64()).toEqualTypeOf<StringShape>();
+
+	});
+
+	test("enumerated base64 → admitted values", async () => {
+
+		const shape = base64({ in: ["SGVsbG8="] });
+
+		expectTypeOf<State<typeof shape>>().toEqualTypeOf<"SGVsbG8=">();
+
+	});
+
+	test("StringShape → string", async () => {
+
 		expectTypeOf<State<StringShape>>().toEqualTypeOf<string>();
+
 	});
 
-	test("enumerated StringShape → admitted values", () => {
+	test("enumerated StringShape → admitted values", async () => {
 
 		const shape = string({ in: ["active", "closed"] });
 
@@ -112,7 +174,7 @@ describe("string", () => {
 
 	});
 
-	test("bare value → admitted value", () => {
+	test("bare value → admitted value", async () => {
 
 		const shape = string("active");
 
@@ -121,7 +183,7 @@ describe("string", () => {
 
 	});
 
-	test("bare values → admitted values", () => {
+	test("bare values → admitted values", async () => {
 
 		const shape = string("active", "closed");
 
@@ -129,7 +191,7 @@ describe("string", () => {
 
 	});
 
-	test("unenumerated bare values → string", () => {
+	test("unenumerated bare values → string", async () => {
 
 		const values: readonly string[] = ["active", "closed"];
 		const shape = string(...values);
@@ -138,7 +200,7 @@ describe("string", () => {
 
 	});
 
-	test("enumerated shorthand → admitted values", () => {
+	test("enumerated shorthand → admitted values", async () => {
 
 		const shape = tag({ in: ["en", "it"] });
 
@@ -146,7 +208,7 @@ describe("string", () => {
 
 	});
 
-	test("open StringShape → string", () => {
+	test("open StringShape → string", async () => {
 
 		const shape = string({ minLength: 1, pattern: /^\S+$/ });
 
@@ -154,7 +216,7 @@ describe("string", () => {
 
 	});
 
-	test("empty enumeration → string", () => {
+	test("empty enumeration → string", async () => {
 
 		const shape = string({ in: [] });
 
@@ -162,7 +224,7 @@ describe("string", () => {
 
 	});
 
-	test("unenumerated values → string", () => {
+	test("unenumerated values → string", async () => {
 
 		const values: readonly string[] = ["active", "closed"];
 		const shape = string({ in: values });
@@ -171,7 +233,7 @@ describe("string", () => {
 
 	});
 
-	test("stated values → admitted values", () => {
+	test("stated values → admitted values", async () => {
 
 		const values: readonly ("active" | "closed")[] = ["active", "closed"];
 		const shape = string({ in: values });
@@ -180,7 +242,7 @@ describe("string", () => {
 
 	});
 
-	test("enumerated shape → open constraints", () => {
+	test("enumerated shape → open constraints", async () => {
 
 		const shape = string({ in: ["active", "closed"], minLength: 1 });
 
@@ -188,7 +250,7 @@ describe("string", () => {
 
 	});
 
-	test("built shape → pattern source", () => {
+	test("built shape → pattern source", async () => {
 
 		const shape = string({ pattern: /^\S+$/ });
 
@@ -196,7 +258,7 @@ describe("string", () => {
 
 	});
 
-	test("refuses a narrowing claim outside the constraints", () => {
+	test("refuses a narrowing claim outside the constraints", async () => {
 
 		// @ts-expect-error - the state is stated through the constraints, not on its own
 		const shape = string<"active" | "closed">();
@@ -205,7 +267,7 @@ describe("string", () => {
 
 	});
 
-	test("refuses values the enumeration omits", () => {
+	test("refuses values the enumeration omits", async () => {
 
 		// @ts-expect-error - the stated enumeration doesn't admit the supplied values
 		const shape = string<{ readonly in: readonly ["active", "closed"] }>({ in: ["active"] });
@@ -225,7 +287,7 @@ describe("members", () => {
 		opened: optional(instant())
 	});
 
-	test("carries the admitted values through cardinality", () => {
+	test("carries the admitted values through cardinality", async () => {
 
 		expectTypeOf<State<typeof Ticket>["title"]>().toEqualTypeOf<string>();
 		expectTypeOf<State<typeof Ticket>["status"]>().toEqualTypeOf<undefined | "open" | "closed">();
@@ -234,7 +296,7 @@ describe("members", () => {
 
 	});
 
-	test("carries the admitted values through inheritance", () => {
+	test("carries the admitted values through inheritance", async () => {
 
 		const Open = resource(Ticket, { status: required(string({ in: ["open"] })) });
 
@@ -253,13 +315,13 @@ describe("tagged unions", () => {
 
 	type Value = State<typeof Ticket>
 
-	test("tags each alternative with the value it admits", () => {
+	test("tags each alternative with the value it admits", async () => {
 
 		expectTypeOf<Value["status"]>().toEqualTypeOf<"open" | "closed">();
 
 	});
 
-	test("singles out an alternative by its tag", () => {
+	test("singles out an alternative by its tag", async () => {
 
 		expectTypeOf<Extract<Value, { status: "closed" }>>().toEqualTypeOf<{
 

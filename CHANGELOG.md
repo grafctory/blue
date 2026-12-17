@@ -20,6 +20,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   deleted; custom validators don't run against a patch, so a shape stating any still needs the merged resource
   validated
 - Add `Delta<S>`, the type of a partial update to a resource of a shape, as a patch passing validation comes back
+- Add the `hex()` and `base64()` shorthands for binary values such as digests, signatures, keys and nonces,
+  typed as `xsd:hexBinary` and `xsd:base64Binary`; both admit only canonical encodings, so lower-case hexadecimal and
+  unpadded, line-wrapped or URL-safe base64 values are rejected and must be normalised before validation
 
 ### Changed
 

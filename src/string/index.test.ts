@@ -14,13 +14,17 @@
  * limitations under the License.
  */
 
+import { encodeBase64 } from "@grafctory/core/base64";
 import { xsd } from "@grafctory/core/datatype";
 import { isTag } from "@grafctory/core/language";
+import { TraceError } from "@grafctory/core/trace";
 import { describe, expect, it } from "vitest";
 import {
+	base64,
 	date,
 	duration,
 	email,
+	hex,
 	instant,
 	iri,
 	markdown,
@@ -650,6 +654,46 @@ describe("factories", () => {
 				"P1D2Y", // components out of order
 				"P1.5D" // fractional date component
 			]
+		},
+
+		{
+			label: "hex",
+			factory: hex,
+			datatype: xsd.hexBinary,
+			accepted: [
+				"", // no bytes
+				"00", // single byte
+				"48656C6C6F" // several bytes with letter digits
+			],
+			rejected: [
+				"0", // odd digit count
+				"48656c6c6f", // lower case
+				"48 65", // embedded space
+				"0x48", // prefix
+				"4G" // character outside the alphabet
+			]
+		},
+
+		{
+			label: "base64",
+			factory: base64,
+			datatype: xsd.base64Binary,
+			accepted: [
+				"", // no bytes
+				"SGVsbG8h", // no padding needed
+				"SGVsbG8=", // one padding character
+				"SGVsbA==", // two padding characters
+				"+/+/" // the two non-alphanumeric symbols of the standard alphabet
+			],
+			rejected: [
+				"SGVsbG8", // missing padding
+				"SGVsbG8==", // excess padding
+				"SGVs=G8h", // padding inside the value
+				"SGVs bG8h", // embedded space
+				"SGVsbG8h\n", // trailing line break
+				"-_-_", // URL-safe alphabet
+				"SGVsbG8!" // character outside either alphabet
+			]
 		}
 
 	])("$label", ({ factory, datatype, accepted, rejected }) => {
@@ -687,6 +731,47 @@ describe("factories", () => {
 		it("admits a day the calendar does not carry", async () => {
 
 			expect(new RegExp(date().pattern ?? "").test("2026-02-31")).toBe(true);
+
+		});
+
+	});
+
+	describe("hex", () => {
+
+		it("forwards textual constraints", async () => {
+
+			expect(hex({ in: ["00"] }).in).toEqual(["00"]);
+
+		});
+
+		it("rejects contradictory constraints", async () => {
+
+			expect(() => hex({ in: ["00"], hasValue: ["FF"] })).toThrow(TraceError);
+
+		});
+
+	});
+
+	describe("base64", () => {
+
+		it("accepts what the core encoder produces", async () => {
+
+			const pattern = new RegExp(base64().pattern ?? "");
+			const encoded = ["", "f", "fo", "foo", "foob", "fooba", "foobar"].map(plain => encodeBase64(plain));
+
+			expect(encoded.filter(value => !pattern.test(value))).toEqual([]);
+
+		});
+
+		it("forwards textual constraints", async () => {
+
+			expect(base64({ in: ["SGVsbG8="] }).in).toEqual(["SGVsbG8="]);
+
+		});
+
+		it("rejects contradictory constraints", async () => {
+
+			expect(() => base64({ in: ["SGVsbG8="], hasValue: ["SGVsbA=="] })).toThrow(TraceError);
 
 		});
 

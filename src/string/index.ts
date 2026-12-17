@@ -19,9 +19,9 @@
  *
  * Defines the shape describing the textual values a resource may carry and its constraint types, and provides the
  * factories stating them, mapping the [JSON string](https://datatracker.ietf.org/doc/html/rfc8259#section-7) type to
- * [XSD 1.0](https://www.w3.org/TR/xmlschema-2/#built-in-datatypes) string and temporal datatypes. The
+ * [XSD 1.0](https://www.w3.org/TR/xmlschema-2/#built-in-datatypes) string, temporal and binary datatypes. The
  * {@link string} factory bounds a shape by length, lexical and enumeration constraints; the format factories fix the
- * datatype and lexical pattern of a particular format.
+ * datatype and lexical pattern of a particular format, such as an email address, a calendar date or a binary encoding.
  *
  * A shape stating no datatype, as built by {@link string}, {@link text} or {@link markdown}, also describes localised
  * text. Passed to the {@link dictionary!dictionary | dictionary} factory, it sets the rules for every entry of a map.
@@ -46,6 +46,8 @@
  * | [dateTime][]      | {@link instant}     | [ISO 8601][iso-datetime] date+time | YYYY-MM-DDThh:mm:ss[.sss][TZ] |
  * | [dateTime][]      | {@link timestamp} ³ | [ISO 8601][iso-datetime] UTC timestamp | YYYY-MM-DDThh:mm:ss.sssZ  |
  * | [duration][]      | {@link duration}    | [ISO 8601][iso-duration] duration  | [-]PnYnMnDTnHnMnS             |
+ * | [hexBinary][]     | {@link hex}         | [RFC 4648][] hexadecimal binary    | upper case                    |
+ * | [base64Binary][]  | {@link base64}      | [RFC 4648][] base64 binary         | padded, standard alphabet     |
  *
  * [string]: https://www.w3.org/TR/xmlschema-2/#string
  * [anyURI]: https://www.w3.org/TR/xmlschema-2/#anyURI
@@ -54,6 +56,8 @@
  * [time]: https://www.w3.org/TR/xmlschema-2/#time
  * [dateTime]: https://www.w3.org/TR/xmlschema-2/#dateTime
  * [duration]: https://www.w3.org/TR/xmlschema-2/#duration
+ * [hexBinary]: https://www.w3.org/TR/xmlschema-2/#hexBinary
+ * [base64Binary]: https://www.w3.org/TR/xmlschema-2/#base64Binary
  *
  * [Markdown]: https://commonmark.org/
  * [RFC 5321]: https://datatracker.ietf.org/doc/html/rfc5321
@@ -61,6 +65,7 @@
  * [RFC 3987]: https://datatracker.ietf.org/doc/html/rfc3987
  * [ITU-T E.164]: https://www.itu.int/rec/T-REC-E.164
  * [BCP 47]: https://www.rfc-editor.org/info/bcp47
+ * [RFC 4648]: https://datatracker.ietf.org/doc/html/rfc4648
  * [iso-year]: https://en.wikipedia.org/wiki/ISO_8601#Years
  * [iso-date]: https://en.wikipedia.org/wiki/ISO_8601#Dates
  * [iso-time]: https://en.wikipedia.org/wiki/ISO_8601#Times
@@ -82,6 +87,9 @@
  * > offset to the ±14:00 range XSD admits, but fields are not cross-checked. As a limitation of that check, a day is
  * > bounded to 31 whatever month it falls in, so a date the calendar does not carry, like `2026-02-31`, is admitted:
  * > whoever needs a real date checks the day against the month.
+ *
+ * > [!IMPORTANT]
+ * > The binary shorthands admit the canonical encoding only, so the same bytes always read as the same string.
  *
  * **Compatibility**
  *
@@ -111,7 +119,7 @@
  *
  * ```typescript
  * import {
- *   text, markdown, email, phone, iri, url, tag, date, time, instant, timestamp, duration
+ *   text, markdown, email, phone, iri, url, tag, year, date, time, instant, timestamp, duration, hex, base64
  * } from '@grafctory/blue/string';
  *
  * const label = text();         // single-line plain text
@@ -121,11 +129,14 @@
  * const identifier = iri();     // RFC 3987 IRI reference
  * const link = url();           // RFC 3986 hierarchical URL
  * const language = tag();       // BCP 47 language tag
+ * const vintage = year();       // ISO 8601 year (YYYY)
  * const birthday = date();      // ISO 8601 date (YYYY-MM-DD)
  * const start = time();         // ISO 8601 time (hh:mm:ss)
  * const created = instant();    // ISO 8601 datetime
  * const modified = timestamp(); // ISO 8601 timestamp (millisecond precision, UTC)
  * const validity = duration();  // ISO 8601 duration
+ * const digest = hex();         // hexadecimal binary (upper case)
+ * const signature = base64();   // base64 binary (padded)
  * ```
  *
  * **Using in resource shapes**
@@ -224,8 +235,8 @@ const TimeFrag = `(?:${HourFrag}:${MinuteFrag}:${SecondFrag}|${EndOfDayFrag})`;
  *
  * Admits the [JSON strings](https://datatracker.ietf.org/doc/html/rfc8259#section-7) a resource may carry, bounded by
  * length, lexical and enumeration constraints and typed as an
- * [XSD 1.0](https://www.w3.org/TR/xmlschema-2/#built-in-datatypes) string or temporal datatype, so that a validated
- * value carries the datatype the shape states rather than the one JSON leaves unsaid.
+ * [XSD 1.0](https://www.w3.org/TR/xmlschema-2/#built-in-datatypes) string, temporal or binary datatype, so that a
+ * validated value carries the datatype the shape states rather than the one JSON leaves unsaid.
  *
  * **Inheritance**
  *
@@ -299,7 +310,7 @@ export type StringConstraints<
 	 *
 	 * @see {@link https://www.w3.org/TR/shacl/#DatatypeConstraintComponent SHACL § 4.1.2 sh:datatype}
 	 */
-	readonly datatype?: D;
+	readonly datatype?: D
 
 	/**
 	 * Regular expression pattern that values must match.
@@ -315,7 +326,7 @@ export type StringConstraints<
 	 *
 	 * @see {@link https://www.w3.org/TR/shacl/#PatternConstraintComponent SHACL § 4.4.3 sh:pattern}
 	 */
-	readonly pattern?: P;
+	readonly pattern?: P
 
 }
 
@@ -339,7 +350,7 @@ export type StringLengthConstraints = {
 	 *
 	 * @see {@link https://www.w3.org/TR/shacl/#MinLengthConstraintComponent SHACL § 4.4.1 sh:minLength}
 	 */
-	readonly minLength?: number;
+	readonly minLength?: number
 
 	/**
 	 * Maximum string length in characters.
@@ -350,7 +361,7 @@ export type StringLengthConstraints = {
 	 *
 	 * @see {@link https://www.w3.org/TR/shacl/#MaxLengthConstraintComponent SHACL § 4.4.2 sh:maxLength}
 	 */
-	readonly maxLength?: number;
+	readonly maxLength?: number
 
 }
 
@@ -381,7 +392,7 @@ export type StringValueConstraints<V extends string = string> = {
 	 *
 	 * @see {@link https://www.w3.org/TR/shacl/#InConstraintComponent SHACL § 4.8.3 sh:in}
 	 */
-	readonly in?: readonly V[];
+	readonly in?: readonly V[]
 
 	/**
 	 * Values a member must carry.
@@ -394,7 +405,7 @@ export type StringValueConstraints<V extends string = string> = {
 	 *
 	 * @see {@link https://www.w3.org/TR/shacl/#HasValueConstraintComponent SHACL § 4.8.2 sh:hasValue}
 	 */
-	readonly hasValue?: readonly V[];
+	readonly hasValue?: readonly V[]
 
 }
 
@@ -503,6 +514,9 @@ export function markdown(constraints?: StringLengthConstraints): StringShape<str
 	return string(constraints);
 
 }
+
+
+//// Nominal Shorthands //////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
  * Creates a shape for email address values.
@@ -850,6 +864,82 @@ export function duration<const C extends StringValueConstraints = {}>(constraint
 
 		datatype: xsd.duration,
 		pattern: /^-?P(?!$)(?:\d+Y)?(?:\d+M)?(?:\d+D)?(?:T(?!$)(?:\d+H)?(?:\d+M)?(?:\d+(?:\.\d+)?S)?)?$/,
+
+		...constraints
+
+	});
+
+}
+
+
+//// Binary Shorthands ///////////////////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * Creates a shape for hexadecimal binary values.
+ *
+ * Fixes the datatype to `xsd:hexBinary` and admits two hexadecimal digits per byte (for example, `48656C6C6F`). The
+ * empty string encodes zero bytes and is always admitted, as the shorthand takes no length bounds to rule it out.
+ *
+ * > [!IMPORTANT]
+ * > Only the canonical encoding is admitted: digits are upper case, with no separators or prefix. Lower-case output,
+ * > as most hashing tools produce it, must be converted to upper case before it is validated or stored.
+ *
+ * Reach for it wherever a member carries opaque bytes usually written in hexadecimal, such as digests or checksums.
+ *
+ * @typeParam C The stated constraints
+ *
+ * @param constraints Optional {@link StringValueConstraints value constraints}
+ *
+ * @returns An immutable shape admitting hexadecimal values, narrowed to the values the constraints enumerate
+ *
+ * @throws {@link @grafctory/core!TraceError | TraceError} Where the stated constraints contradict one another
+ *
+ * @see {@link https://datatracker.ietf.org/doc/html/rfc4648#section-8 RFC 4648 § 8 - Base 16 Encoding}
+ * @see {@link https://www.w3.org/TR/xmlschema-2/#hexBinary XSD 1.0 Part 2: Datatypes § 3.2.15 hexBinary}
+ */
+export function hex<const C extends StringValueConstraints = {}>(constraints?: C): StringShape<Legal<C, string>> {
+
+	return assemble<Legal<C, string>>({
+
+		datatype: xsd.hexBinary,
+		pattern: /^(?:[0-9A-F]{2})*$/,
+
+		...constraints
+
+	});
+
+}
+
+/**
+ * Creates a shape for base64-encoded binary values.
+ *
+ * Fixes the datatype to `xsd:base64Binary` and admits RFC 4648 § 4 encoded values (for example, `SGVsbG8=`). The
+ * empty string encodes zero bytes and is always admitted, as the shorthand takes no length bounds to rule it out.
+ *
+ * > [!IMPORTANT]
+ * > Only the canonical encoding is admitted: the standard alphabet, padded with `=` to a multiple of four characters,
+ * > with no whitespace. Unpadded, line-wrapped or URL-safe values are rejected.
+ *
+ * Reach for it wherever a member carries opaque bytes, such as digests, signatures, keys or nonces. Typed media
+ * content, such as images or attachments, belongs in a data URL instead, since a data URL also states its media type.
+ *
+ * @typeParam C The stated constraints
+ *
+ * @param constraints Optional {@link StringValueConstraints value constraints}
+ *
+ * @returns An immutable shape admitting base64-encoded values, narrowed to the values the constraints enumerate
+ *
+ * @throws {@link @grafctory/core!TraceError | TraceError} Where the stated constraints contradict one another
+ *
+ * @see {@link https://datatracker.ietf.org/doc/html/rfc4648#section-4 RFC 4648 § 4 - Base 64 Encoding}
+ * @see {@link https://www.w3.org/TR/xmlschema-2/#base64Binary XSD 1.0 Part 2: Datatypes § 3.2.16 base64Binary}
+ */
+export function base64<const C extends StringValueConstraints = {}>(constraints?: C): StringShape<Legal<C, string>> {
+
+	return assemble<Legal<C, string>>({
+
+		datatype: xsd.base64Binary,
+		pattern: /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/,
 
 		...constraints
 
