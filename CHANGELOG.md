@@ -35,6 +35,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   as in `expected absolute IRI`, `{branches} unmatched value`, `{branches} ambiguous value` and
   `unsupported collections`; clients matching message text must match the new wording
 
+### Security
+
+- Upgrade `vite` to `8.4.4`, fixing GHSA-p4f5-76q4-ffq7 (development dependency only, so applications installing
+  the package are unaffected)
+
 ## [0.17.0](https://github.com/grafctory/blue/compare/v0.16.0...v0.17.0) - 2026-12-04
 
 ### Changed
