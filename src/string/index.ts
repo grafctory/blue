@@ -30,24 +30,24 @@
  * > Contradictory constraints are rejected as the shape is built, so a shape that exists admits at least one value:
  * > stating `minLength` above `maxLength` throws a {@link @grafctory/core!TraceError | TraceError}.
  *
- * | XSD Datatype ¹    | Factory             | Description                        | Format                        |
- * | ----------------- | ------------------- | ---------------------------------- | ----------------------------- |
- * | [string][]        | {@link string}      | Unicode character sequence         |                               |
- * | string            | {@link text}        | Single-line plain text             |                               |
- * | string            | {@link markdown}    | [Markdown][] formatted text        |                               |
- * | string            | {@link email}       | [RFC 5321][] email address         |                               |
- * | string            | {@link phone}       | [ITU-T E.164][] telephone number   |                               |
- * | string            | {@link iri}         | [RFC 3987][] IRI reference         |                               |
- * | string            | {@link url}         | [RFC 3986][] hierarchical URL      |                               |
- * | string            | {@link tag}         | [BCP 47][] language tag            |                               |
- * | [gYear][]         | {@link year} ²      | [ISO 8601][iso-year] year          | YYYY[Z/±hh:mm]                |
- * | [date][]          | {@link date}        | [ISO 8601][iso-date] date          | YYYY-MM-DD[Z/±hh:mm]          |
- * | [time][]          | {@link time}        | [ISO 8601][iso-time] time          | hh:mm:ss[.sss][Z/±hh:mm]      |
- * | [dateTime][]      | {@link instant}     | [ISO 8601][iso-datetime] date+time | YYYY-MM-DDThh:mm:ss[.sss][TZ] |
- * | [dateTime][]      | {@link timestamp} ³ | [ISO 8601][iso-datetime] UTC timestamp | YYYY-MM-DDThh:mm:ss.sssZ  |
- * | [duration][]      | {@link duration}    | [ISO 8601][iso-duration] duration  | [-]PnYnMnDTnHnMnS             |
- * | [hexBinary][]     | {@link hex}         | [RFC 4648][] hexadecimal binary    | upper case                    |
- * | [base64Binary][]  | {@link base64}      | [RFC 4648][] base64 binary         | padded, standard alphabet     |
+ * | XSD Datatype ¹   | Factory             | Description                            | Format                        |
+ * | ---------------- | ------------------- | -------------------------------------- | ----------------------------- |
+ * | [string][]       | {@link string}      | Unicode character sequence             |                               |
+ * | string           | {@link text}        | Single-line plain text                 |                               |
+ * | string           | {@link markdown}    | [Markdown][] formatted text            |                               |
+ * | string           | {@link email}       | [RFC 5321][] email address             |                               |
+ * | string           | {@link phone}       | [ITU-T E.164][] telephone number       |                               |
+ * | string           | {@link iri}         | [RFC 3987][] IRI reference             |                               |
+ * | string           | {@link url}         | [RFC 3986][] hierarchical URL          |                               |
+ * | string           | {@link tag}         | [BCP 47][] language tag                |                               |
+ * | [gYear][]        | {@link year} ²      | [ISO 8601][iso-year] year              | YYYY[Z/±hh:mm]                |
+ * | [date][]         | {@link date}        | [ISO 8601][iso-date] date              | YYYY-MM-DD[Z/±hh:mm]          |
+ * | [time][]         | {@link time}        | [ISO 8601][iso-time] time              | hh:mm:ss[.sss][Z/±hh:mm]      |
+ * | [dateTime][]     | {@link instant}     | [ISO 8601][iso-datetime] date+time     | YYYY-MM-DDThh:mm:ss[.sss][TZ] |
+ * | [dateTime][]     | {@link timestamp} ³ | [ISO 8601][iso-datetime] UTC timestamp | YYYY-MM-DDThh:mm:ss.sssZ      |
+ * | [duration][]     | {@link duration}    | [ISO 8601][iso-duration] duration      | [-]PnYnMnDTnHnMnS             |
+ * | [hexBinary][]    | {@link hex}         | [RFC 4648][] hexadecimal binary        | upper case                    |
+ * | [base64Binary][] | {@link base64}      | [RFC 4648][] base64 binary             | padded, standard alphabet     |
  *
  * [string]: https://www.w3.org/TR/xmlschema-2/#string
  * [anyURI]: https://www.w3.org/TR/xmlschema-2/#anyURI
