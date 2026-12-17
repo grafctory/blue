@@ -31,6 +31,7 @@ import {
 	phone,
 	string,
 	type StringShape,
+	type StringValueConstraints,
 	tag,
 	text,
 	time,
@@ -41,739 +42,719 @@ import {
 import { validateString } from "./validator.js";
 
 
-describe("factories", () => {
+describe("string", () => {
 
-	describe("string", () => {
-
-		describe("shape", () => {
-
-			it("returns a shape with kind 'string'", async () => {
-
-				expect(string().kind).toBe("string");
-				expect(string({ minLength: 1 }).kind).toBe("string");
-
-			});
-
-			it("returns an immutable shape", async () => {
-
-				const shape = string();
-
-				expect(() => Object.assign(shape, { kind: "number" })).toThrow();
-
-			});
-
-			it("reads bare values as the enumerated ones", async () => {
-
-				expect(string("active")).toEqual(string({ in: ["active"] }));
-				expect(string("active", "closed")).toEqual(string({ in: ["active", "closed"] }));
-
-			});
-
-		});
-
-		describe("constraints", () => {
-
-			it("accepts the length constraints", async () => {
-
-				expect(string({ minLength: 1 }).minLength).toBe(1);
-				expect(string({ maxLength: 100 }).maxLength).toBe(100);
-
-			});
-
-			it("accepts the value constraints", async () => {
-
-				expect(string({ in: ["a", "b", "c"] }).in).toEqual(["a", "b", "c"]);
-				expect(string({ hasValue: ["required"] }).hasValue).toEqual(["required"]);
-
-			});
-
-			describe("pattern", () => {
-
-				it("accepts string value", async () => {
-
-					expect(string({ pattern: "^[A-Z]+$" }).pattern).toBe("^[A-Z]+$");
-
-				});
-
-				it("accepts RegExp value", async () => {
-
-					expect(string({ pattern: /^[A-Z]+$/ }).pattern).toBe("^[A-Z]+$");
-
-				});
-
-			});
-
-			describe("combined", () => {
-
-				it("accepts multiple constraints", async () => {
-
-					const shape = string({
-						minLength: 1, maxLength: 100, pattern: "^[A-Z]+$", in: ["A", "B"], hasValue: ["A"]
-					});
-
-					expect(shape.minLength).toBe(1);
-					expect(shape.maxLength).toBe(100);
-					expect(shape.pattern).toBe("^[A-Z]+$");
-					expect(shape.in).toEqual(["A", "B"]);
-					expect(shape.hasValue).toEqual(["A"]);
-
-				});
-
-				it("includes only provided entries", async () => {
-
-					expect(Object.keys(string()).sort()).toEqual(["kind", "pattern"]);
-
-				});
-
-			});
-
-			describe("datatype", () => {
-
-				it("omits datatype by default", async () => {
-
-					expect(string().datatype).toBeUndefined();
-
-				});
-
-				it("passes through an explicit datatype", async () => {
-
-					expect(string({ datatype: xsd.date }).datatype).toBe(xsd.date);
-
-				});
-
-			});
-
-			describe("consistency", () => {
-
-				it("rejects contradictory length bounds", async () => {
-
-					expect(() => string({ minLength: 10, maxLength: 5 })).toThrow(RangeError);
-
-				});
-
-				it("rejects required values outside the enumeration", async () => {
-
-					expect(() => string({ in: ["a", "b"], hasValue: ["x"] })).toThrow(RangeError);
-
-				});
-
-			});
-
-		});
-
-	});
-
-	describe("text", () => {
-
-		it("returns a shape with single-line pattern", async () => {
-
-			const shape = text();
-
-			expect(shape.kind).toBe("string");
-			expect(shape.pattern).toBe("^\\S+(?: \\S+)*$");
-
-		});
-
-		it.each([
-			["a single word", "word"],
-			["space-separated words", "two words three"]
-		])("accepts %s", async (_label, value) => {
-
-			expect(value).toMatch(new RegExp(text().pattern ?? ""));
-
-		});
-
-		it.each([
-			["the empty string", ""],
-			["leading whitespace", " word"],
-			["trailing whitespace", "word "],
-			["repeated spaces", "two  words"],
-			["a line break", "two\nwords"],
-			["a tab", "two\twords"]
-		])("rejects %s", async (_label, value) => {
-
-			expect(value).not.toMatch(new RegExp(text().pattern ?? ""));
-
-		});
-
-		it("passes through constraints", async () => {
-
-			const shape = text({ minLength: 1, maxLength: 100 });
-
-			expect(shape.minLength).toBe(1);
-			expect(shape.maxLength).toBe(100);
-
-		});
-
-		it("states no datatype", async () => {
-
-			expect(text().datatype).toBeUndefined();
-
-		});
-
-	});
-
-	describe("markdown", () => {
-
-		it("returns a shape with no lexical pattern", async () => {
-
-			const shape = markdown();
-
-			expect(shape.kind).toBe("string");
-			expect(shape.pattern).toBeUndefined();
-
-		});
-
-		it.each([
-			["a single word", "word"],
-			["consecutive lines", "first line\nsecond line"],
-			["repeated blank lines", "first paragraph\n\n\n\nsecond paragraph"],
-			["a hard line break", "first line  \nsecond line"],
-			["CRLF line endings", "first line\r\nsecond line"],
-			["indented content", "- item\n  - nested item"],
-			["a fenced code block", "```js\nif ( x ) {\n\n}\n```"],
-			["surrounding whitespace", " word\n"]
-		])("accepts %s", async (_label, value) => {
-
-			expect(validateString([value], markdown())).toBeUndefined();
-
-		});
-
-		it("passes through constraints", async () => {
-
-			const shape = markdown({ minLength: 1, maxLength: 1000 });
-
-			expect(shape.minLength).toBe(1);
-			expect(shape.maxLength).toBe(1000);
-
-		});
-
-		it("states no datatype", async () => {
-
-			expect(markdown().datatype).toBeUndefined();
-
-		});
-
-	});
-
-	describe("email", () => {
-
-		it("returns a shape with email pattern", async () => {
-
-			const shape = email();
-
-			expect(shape.kind).toBe("string");
-			expect(shape.pattern).toBe("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
-
-		});
-
-		it("passes through constraints", async () => {
-
-			const shape = email({ in: ["user@example.com"] });
-
-			expect(shape.in).toEqual(["user@example.com"]);
-
-		});
-
-		it("sets the xsd:string datatype", async () => {
-
-			expect(email().datatype).toBe(xsd.string);
-
-		});
-
-	});
-
-	describe("phone", () => {
-
-		it("returns a shape with E.164 pattern", async () => {
-
-			const shape = phone();
-
-			expect(shape.kind).toBe("string");
-			expect(shape.pattern).toBe("^\\+[1-9]\\d{1,14}$");
-
-		});
-
-		it("passes through constraints", async () => {
-
-			const shape = phone({ in: ["+442071838750"] });
-
-			expect(shape.in).toEqual(["+442071838750"]);
-
-		});
-
-		it("sets the xsd:string datatype", async () => {
-
-			expect(phone().datatype).toBe(xsd.string);
-
-		});
-
-	});
-
-	describe("iri", () => {
-
-		it("returns a shape with default relative variant", async () => {
-
-			const shape = iri();
-
-			expect(shape.kind).toBe("string");
-			expect(shape.pattern).toBe("^\\S+$");
-
-		});
-
-		it("returns a shape with browsable variant", async () => {
-
-			expect(iri({ variant: "browsable" }).pattern).toBe("^[hH][tT][tT][pP][sS]?:\\/\\/[^\\/?#\\s]\\S*$");
-
-		});
-
-		it("admits only http and https links with the browsable variant", async () => {
-
-			const matches = (value: string) => new RegExp(iri({ variant: "browsable" }).pattern ?? "").test(value);
-
-			expect(matches("http://example.org/")).toBe(true);
-			expect(matches("https://example.org/path?query#fragment")).toBe(true);
-			expect(matches("HTTPS://example.org/")).toBe(true);
-			expect(matches("https://example.org/città")).toBe(true);
-
-			expect(matches("ftp://example.org/")).toBe(false);
-			expect(matches("mailto:user@example.org")).toBe(false);
-			expect(matches("httpx://example.org/")).toBe(false);
-			expect(matches("/path")).toBe(false);
-			expect(matches("https://example.org/a b")).toBe(false);
-
-			expect(matches("http:path")).toBe(false);
-			expect(matches("http:/path")).toBe(false);
-			expect(matches("http:///path")).toBe(false);
-			expect(matches("https:/")).toBe(false);
-			expect(matches("https://")).toBe(false);
-			expect(matches("https://?query")).toBe(false);
-
-		});
-
-		it("returns a shape with hierarchical variant", async () => {
-
-			expect(iri({ variant: "hierarchical" }).pattern).toBe("^[a-zA-Z][a-zA-Z0-9+.-]*:\\/\\S*$");
-
-		});
-
-		it("returns a shape with absolute variant", async () => {
-
-			expect(iri({ variant: "absolute" }).pattern).toBe("^[a-zA-Z][a-zA-Z0-9+.-]*:\\S+$");
-
-		});
-
-		it("returns a shape with internal variant", async () => {
-
-			expect(iri({ variant: "internal" }).pattern).toBe("^(?:[a-zA-Z][a-zA-Z0-9+.-]*:\\S+|\\/\\S*)$");
-
-		});
-
-		it("keeps the variant out of the built shape", async () => {
-
-			expect(Object.keys(iri({ variant: "absolute" })).sort()).toEqual(["datatype", "kind", "pattern"]);
-
-		});
-
-		it("sets the xsd:string datatype", async () => {
-
-			expect(iri().datatype).toBe(xsd.string);
-
-		});
-
-	});
-
-	describe("url", () => {
-
-		it("returns a shape equivalent to iri with hierarchical variant", async () => {
-
-			const shape = url();
-
-			expect(shape.kind).toBe("string");
-			expect(shape.pattern).toBe("^[a-zA-Z][a-zA-Z0-9+.-]*:\\/\\S*$");
-
-		});
-
-		it("forwards textual constraints to iri", async () => {
-
-			expect(url({ in: ["https://example.net/"] }).in).toEqual(["https://example.net/"]);
-
-		});
-
-		it("sets the xsd:string datatype", async () => {
-
-			expect(url().datatype).toBe(xsd.string);
-
-		});
-
-	});
-
-	describe("tag", () => {
-
-		const matches = (value: string) => new RegExp(tag().pattern ?? "").test(value);
-
-		it("returns a shape with a language tag pattern", async () => {
-
-			const shape = tag();
-
-			expect(shape.kind).toBe("string");
-			expect(shape.pattern).toBeDefined();
-
-		});
-
-		it.each([
-			["en"], // bare language
-			["deu"], // three-letter language
-			["zh-cmn"], // language with extlang
-			["zh-Hans"], // language with script
-			["fr-CA"], // language with region
-			["es-419"], // language with numeric region
-			["zh-Hans-CN"], // language with script and region
-			["de-CH-1901"], // language with region and variant
-			["de-DE-u-co-phonebk"], // language with extension
-			["en-US-x-private"], // language with private use
-			["x-private"] // standalone private use
-		])("accepts the well-formed tag %s", async value => {
-
-			expect(matches(value)).toBe(true);
-
-		});
-
-		it.each([
-			["EN"], // uppercase language
-			["fr-ca"], // lowercase region
-			["ZH-hans-cn"] // mixed case throughout
-		])("accepts %s case-insensitively", async value => {
-
-			expect(matches(value)).toBe(true);
-
-		});
-
-		it.each([
-			[""], // empty tag
-			["e"], // single-letter language
-			["toolongsubtag"], // over-long language
-			["en-"], // trailing separator
-			["en--US"], // empty subtag
-			["123"], // numeric language
-			["en US"], // embedded space
-			["*"] // language range wildcard
-		])("rejects the malformed tag %s", async value => {
-
-			expect(matches(value)).toBe(false);
-
-		});
-
-		it.each([
-			["еn"], // Cyrillic 'е' look-alike
-			["ｅｎ"], // fullwidth letters
-			["én"], // precomposed accented letter
-			["eń"], // combining acute accent
-			["𝐞𝐧"], // astral mathematical letters
-			["١٢٣"], // Arabic-Indic digits
-			["ｚｈ-Hans"], // fullwidth language subtag
-			["zh-Ｈans"] // fullwidth script subtag
-		])("rejects the non-ASCII tag %s", async value => {
-
-			expect(matches(value)).toBe(false);
-
-		});
-
-		it("rejects a tag spanning multiple lines", async () => {
-
-			expect(matches("en\nit")).toBe(false);
-
-		});
-
-		it("agrees with the core language tag guard", async () => {
-
-			const values = [
-				"en", "fr-CA", "zh-Hans-CN", "x-private", "", "e", "en--US", "*", "еn", "én", "𝐞𝐧", "en\nit"
-			];
-
-			expect(values.map(matches)).toEqual(values.map(isTag));
-
-		});
-
-		it("forwards textual constraints", async () => {
-
-			expect(tag({ in: ["en", "it"] }).in).toEqual(["en", "it"]);
-
-		});
-
-		it("sets the xsd:string datatype", async () => {
-
-			expect(tag().datatype).toBe(xsd.string);
-
-		});
-
-	});
-
-
-	describe.each<{
-		label: string,
-		factory: () => StringShape,
-		datatype: StringShape["datatype"],
-		accepted: readonly string[],
-		rejected: readonly string[]
-	}>([
-
-		{
-			label: "year",
-			factory: year,
-			datatype: xsd.gYear,
-			accepted: [
-				"2026", // bare year
-				"0001", // leading zeroes
-				"2026Z", // UTC designator
-				"2026+01:00", // eastern offset
-				"2026-05:00", // western offset
-				"2026+14:00" // maximum offset
-			],
-			rejected: [
-				"202", // too few digits
-				"20260", // too many digits
-				"2026+15:00", // offset beyond the maximum
-				"2026+14:30", // maximum offset with non-zero minutes
-				"2026+99:99", // nonsensical offset
-				"2026-1:00", // unpadded offset hour
-				"2026z" // lowercase UTC designator
-			]
-		},
-
-		{
-			label: "date",
-			factory: date,
-			datatype: xsd.date,
-			accepted: [
-				"2026-01-01", // first day of the year
-				"2026-12-31", // last day of the year
-				"2026-06-15Z", // UTC designator
-				"2026-06-15-05:00", // western offset
-				"2026-06-15+14:00" // maximum offset
-			],
-			rejected: [
-				"2026-00-15", // month below the range
-				"2026-13-15", // month above the range
-				"2026-06-00", // day below the range
-				"2026-06-32", // day above the range
-				"2026-6-15", // unpadded month
-				"2026-06-5", // unpadded day
-				"20260615", // missing separators
-				"2026-06-15+15:00" // offset beyond the maximum
-			]
-		},
-
-		{
-			label: "time",
-			factory: time,
-			datatype: xsd.time,
-			accepted: [
-				"00:00:00", // start of day
-				"23:59:59", // last second of day
-				"24:00:00", // end of day
-				"24:00:00.0", // end of day with zero fraction
-				"12:30:45.123", // fractional seconds
-				"12:30:45Z", // UTC designator
-				"12:30:45-05:30", // western offset
-				"12:30:45+14:00" // maximum offset
-			],
-			rejected: [
-				"25:00:00", // hour above the range
-				"12:60:00", // minute above the range
-				"12:30:60", // second above the range
-				"99:99:99", // nonsensical fields
-				"24:00:01", // second past the end of day
-				"24:30:00", // minute past the end of day
-				"24:00:00.123", // end of day with non-zero fraction
-				"1:30:45", // unpadded hour
-				"12:30", // missing seconds
-				"12:30:45.", // empty fraction
-				"12:30:45+15:00" // offset beyond the maximum
-			]
-		},
-
-		{
-			label: "instant",
-			factory: instant,
-			datatype: xsd.dateTime,
-			accepted: [
-				"2026-06-15T12:30:45", // bare instant
-				"2026-06-15T24:00:00", // end of day
-				"2026-06-15T12:30:45.123Z", // fractional seconds in UTC
-				"2026-06-15T12:30:45+02:00" // eastern offset
-			],
-			rejected: [
-				"2026-13-15T12:30:45", // month above the range
-				"2026-06-32T12:30:45", // day above the range
-				"2026-06-15T25:00:00", // hour above the range
-				"2026-06-15T12:60:45", // minute above the range
-				"2026-06-15 12:30:45", // space in place of the date/time separator
-				"2026-06-15", // missing time of day
-				"2026-06-15T12:30:45+15:00" // offset beyond the maximum
-			]
-		},
-
-		{
-			label: "timestamp",
-			factory: timestamp,
-			datatype: xsd.dateTime,
-			accepted: [
-				"2026-06-15T00:00:00.000Z", // start of day
-				"2026-06-15T23:59:59.999Z", // last millisecond of day
-				"2026-06-15T12:30:45.123Z" // arbitrary instant
-			],
-			rejected: [
-				"2026-06-15T24:00:00.000Z", // end of day
-				"2026-06-15T25:00:00.000Z", // hour above the range
-				"2026-06-15T12:30:60.000Z", // second above the range
-				"2026-06-15T12:30:45Z", // missing fraction
-				"2026-06-15T12:30:45.12Z", // sub-millisecond precision
-				"2026-06-15T12:30:45.123+00:00" // zero offset in place of the UTC designator
-			]
-		},
-
-		{
-			label: "duration",
-			factory: duration,
-			datatype: xsd.duration,
-			accepted: [
-				"P1Y", // single date component
-				"P1Y2M3DT4H5M6S", // every component
-				"PT1S", // single time component
-				"PT0.5S", // fractional seconds
-				"-P1D" // negative duration
-			],
-			rejected: [
-				"P", // no components
-				"PT", // designator with no time components
-				"-P", // negative duration with no components
-				"1Y", // missing designator
-				"P1S", // time component outside the time part
-				"PT1Y", // date component inside the time part
-				"P1D2Y", // components out of order
-				"P1.5D" // fractional date component
-			]
-		},
-
-		{
-			label: "hex",
-			factory: hex,
-			datatype: xsd.hexBinary,
-			accepted: [
-				"", // no bytes
-				"00", // single byte
-				"48656C6C6F" // several bytes with letter digits
-			],
-			rejected: [
-				"0", // odd digit count
-				"48656c6c6f", // lower case
-				"48 65", // embedded space
-				"0x48", // prefix
-				"4G" // character outside the alphabet
-			]
-		},
-
-		{
-			label: "base64",
-			factory: base64,
-			datatype: xsd.base64Binary,
-			accepted: [
-				"", // no bytes
-				"SGVsbG8h", // no padding needed
-				"SGVsbG8=", // one padding character
-				"SGVsbA==", // two padding characters
-				"+/+/" // the two non-alphanumeric symbols of the standard alphabet
-			],
-			rejected: [
-				"SGVsbG8", // missing padding
-				"SGVsbG8==", // excess padding
-				"SGVs=G8h", // padding inside the value
-				"SGVs bG8h", // embedded space
-				"SGVsbG8h\n", // trailing line break
-				"-_-_", // URL-safe alphabet
-				"SGVsbG8!" // character outside either alphabet
-			]
-		}
-
-	])("$label", ({ factory, datatype, accepted, rejected }) => {
-
-		const matches = (value: string) => new RegExp(factory().pattern ?? "").test(value);
+	describe("shape", () => {
 
 		it("returns a shape with kind 'string'", async () => {
 
-			expect(factory().kind).toBe("string");
+			expect(string().kind).toBe("string");
+			expect(string({ minLength: 1 }).kind).toBe("string");
 
 		});
 
-		it("sets the matching xsd datatype", async () => {
+		it("returns an immutable shape", async () => {
 
-			expect(factory().datatype).toBe(datatype);
+			const shape = string();
 
-		});
-
-		it.each(accepted)("accepts %s", async value => {
-
-			expect(matches(value)).toBe(true);
+			expect(() => Object.assign(shape, { kind: "number" })).toThrow();
 
 		});
 
-		it.each(rejected)("rejects %s", async value => {
+		it("reads bare values as the enumerated ones", async () => {
 
-			expect(matches(value)).toBe(false);
-
-		});
-
-	});
-
-	describe("date", () => {
-
-		it("admits a day the calendar does not carry", async () => {
-
-			expect(new RegExp(date().pattern ?? "").test("2026-02-31")).toBe(true);
+			expect(string("active")).toEqual(string({ in: ["active"] }));
+			expect(string("active", "closed")).toEqual(string({ in: ["active", "closed"] }));
 
 		});
 
 	});
 
-	describe("hex", () => {
+	describe("constraints", () => {
 
-		it("forwards textual constraints", async () => {
+		it("accepts the length constraints", async () => {
 
-			expect(hex({ in: ["00"] }).in).toEqual(["00"]);
+			expect(string({ minLength: 1 }).minLength).toBe(1);
+			expect(string({ maxLength: 100 }).maxLength).toBe(100);
 
 		});
 
-		it("rejects contradictory constraints", async () => {
+		it("accepts the value constraints", async () => {
 
-			expect(() => hex({ in: ["00"], hasValue: ["FF"] })).toThrow(TraceError);
+			expect(string({ in: ["a", "b", "c"] }).in).toEqual(["a", "b", "c"]);
+			expect(string({ hasValue: ["required"] }).hasValue).toEqual(["required"]);
+
+		});
+
+		describe("pattern", () => {
+
+			it("accepts string value", async () => {
+
+				expect(string({ pattern: "^[A-Z]+$" }).pattern).toBe("^[A-Z]+$");
+
+			});
+
+			it("accepts RegExp value", async () => {
+
+				expect(string({ pattern: /^[A-Z]+$/ }).pattern).toBe("^[A-Z]+$");
+
+			});
+
+		});
+
+		describe("combined", () => {
+
+			it("accepts multiple constraints", async () => {
+
+				const shape = string({
+					minLength: 1, maxLength: 100, pattern: "^[A-Z]+$", in: ["A", "B"], hasValue: ["A"]
+				});
+
+				expect(shape.minLength).toBe(1);
+				expect(shape.maxLength).toBe(100);
+				expect(shape.pattern).toBe("^[A-Z]+$");
+				expect(shape.in).toEqual(["A", "B"]);
+				expect(shape.hasValue).toEqual(["A"]);
+
+			});
+
+			it("includes only provided entries", async () => {
+
+				expect(Object.keys(string()).sort()).toEqual(["kind", "pattern"]);
+
+			});
+
+		});
+
+		describe("datatype", () => {
+
+			it("omits datatype by default", async () => {
+
+				expect(string().datatype).toBeUndefined();
+
+			});
+
+			it("passes through an explicit datatype", async () => {
+
+				expect(string({ datatype: xsd.date }).datatype).toBe(xsd.date);
+
+			});
+
+		});
+
+		describe("consistency", () => {
+
+			it("rejects contradictory length bounds", async () => {
+
+				expect(() => string({ minLength: 10, maxLength: 5 })).toThrow(TraceError);
+
+			});
+
+			it("rejects required values outside the enumeration", async () => {
+
+				expect(() => string({ in: ["a", "b"], hasValue: ["x"] })).toThrow(TraceError);
+
+			});
 
 		});
 
 	});
 
-	describe("base64", () => {
+});
 
-		it("accepts what the core encoder produces", async () => {
+describe("text", () => {
 
-			const pattern = new RegExp(base64().pattern ?? "");
-			const encoded = ["", "f", "fo", "foo", "foob", "fooba", "foobar"].map(plain => encodeBase64(plain));
+	it("returns a shape with single-line pattern", async () => {
 
-			expect(encoded.filter(value => !pattern.test(value))).toEqual([]);
+		const shape = text();
 
-		});
+		expect(shape.kind).toBe("string");
+		expect(shape.pattern).toBe("^\\S+(?: \\S+)*$");
 
-		it("forwards textual constraints", async () => {
+	});
 
-			expect(base64({ in: ["SGVsbG8="] }).in).toEqual(["SGVsbG8="]);
+	it.each([
+		["a single word", "word"],
+		["space-separated words", "two words three"]
+	])("accepts %s", async (_label, value) => {
 
-		});
+		expect(value).toMatch(new RegExp(text().pattern ?? ""));
 
-		it("rejects contradictory constraints", async () => {
+	});
 
-			expect(() => base64({ in: ["SGVsbG8="], hasValue: ["SGVsbA=="] })).toThrow(TraceError);
+	it.each([
+		["the empty string", ""],
+		["leading whitespace", " word"],
+		["trailing whitespace", "word "],
+		["repeated spaces", "two  words"],
+		["a line break", "two\nwords"],
+		["a tab", "two\twords"]
+	])("rejects %s", async (_label, value) => {
 
-		});
+		expect(value).not.toMatch(new RegExp(text().pattern ?? ""));
+
+	});
+
+	it("passes through constraints", async () => {
+
+		const shape = text({ minLength: 1, maxLength: 100 });
+
+		expect(shape.minLength).toBe(1);
+		expect(shape.maxLength).toBe(100);
+
+	});
+
+	it("states no datatype", async () => {
+
+		expect(text().datatype).toBeUndefined();
+
+	});
+
+});
+
+describe("markdown", () => {
+
+	it("returns a shape with no lexical pattern", async () => {
+
+		const shape = markdown();
+
+		expect(shape.kind).toBe("string");
+		expect(shape.pattern).toBeUndefined();
+
+	});
+
+	it.each([
+		["a single word", "word"],
+		["consecutive lines", "first line\nsecond line"],
+		["repeated blank lines", "first paragraph\n\n\n\nsecond paragraph"],
+		["a hard line break", "first line  \nsecond line"],
+		["CRLF line endings", "first line\r\nsecond line"],
+		["indented content", "- item\n  - nested item"],
+		["a fenced code block", "```js\nif ( x ) {\n\n}\n```"],
+		["surrounding whitespace", " word\n"]
+	])("accepts %s", async (_label, value) => {
+
+		expect(validateString([value], markdown())).toBeUndefined();
+
+	});
+
+	it("passes through constraints", async () => {
+
+		const shape = markdown({ minLength: 1, maxLength: 1000 });
+
+		expect(shape.minLength).toBe(1);
+		expect(shape.maxLength).toBe(1000);
+
+	});
+
+	it("states no datatype", async () => {
+
+		expect(markdown().datatype).toBeUndefined();
+
+	});
+
+});
+
+describe("email", () => {
+
+	it("returns a shape with email pattern", async () => {
+
+		const shape = email();
+
+		expect(shape.kind).toBe("string");
+		expect(shape.pattern).toBe("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+
+	});
+
+	it("passes through constraints", async () => {
+
+		const shape = email({ in: ["user@example.com"] });
+
+		expect(shape.in).toEqual(["user@example.com"]);
+
+	});
+
+	it("sets the xsd:string datatype", async () => {
+
+		expect(email().datatype).toBe(xsd.string);
+
+	});
+
+});
+
+describe("phone", () => {
+
+	it("returns a shape with E.164 pattern", async () => {
+
+		const shape = phone();
+
+		expect(shape.kind).toBe("string");
+		expect(shape.pattern).toBe("^\\+[1-9]\\d{1,14}$");
+
+	});
+
+	it("passes through constraints", async () => {
+
+		const shape = phone({ in: ["+442071838750"] });
+
+		expect(shape.in).toEqual(["+442071838750"]);
+
+	});
+
+	it("sets the xsd:string datatype", async () => {
+
+		expect(phone().datatype).toBe(xsd.string);
+
+	});
+
+});
+
+describe("iri", () => {
+
+	it("returns a shape with default relative variant", async () => {
+
+		const shape = iri();
+
+		expect(shape.kind).toBe("string");
+		expect(shape.pattern).toBe("^\\S+$");
+
+	});
+
+	it("returns a shape with browsable variant", async () => {
+
+		expect(iri({ variant: "browsable" }).pattern).toBe("^[hH][tT][tT][pP][sS]?:\\/\\/[^\\/?#\\s]\\S*$");
+
+	});
+
+	it("admits only http and https links with the browsable variant", async () => {
+
+		const matches = (value: string) => new RegExp(iri({ variant: "browsable" }).pattern ?? "").test(value);
+
+		expect(matches("http://example.org/")).toBe(true);
+		expect(matches("https://example.org/path?query#fragment")).toBe(true);
+		expect(matches("HTTPS://example.org/")).toBe(true);
+		expect(matches("https://example.org/città")).toBe(true);
+
+		expect(matches("ftp://example.org/")).toBe(false);
+		expect(matches("mailto:user@example.org")).toBe(false);
+		expect(matches("httpx://example.org/")).toBe(false);
+		expect(matches("/path")).toBe(false);
+		expect(matches("https://example.org/a b")).toBe(false);
+
+		expect(matches("http:path")).toBe(false);
+		expect(matches("http:/path")).toBe(false);
+		expect(matches("http:///path")).toBe(false);
+		expect(matches("https:/")).toBe(false);
+		expect(matches("https://")).toBe(false);
+		expect(matches("https://?query")).toBe(false);
+
+	});
+
+	it("returns a shape with hierarchical variant", async () => {
+
+		expect(iri({ variant: "hierarchical" }).pattern).toBe("^[a-zA-Z][a-zA-Z0-9+.-]*:\\/\\S*$");
+
+	});
+
+	it("returns a shape with absolute variant", async () => {
+
+		expect(iri({ variant: "absolute" }).pattern).toBe("^[a-zA-Z][a-zA-Z0-9+.-]*:\\S+$");
+
+	});
+
+	it("returns a shape with internal variant", async () => {
+
+		expect(iri({ variant: "internal" }).pattern).toBe("^(?:[a-zA-Z][a-zA-Z0-9+.-]*:\\S+|\\/\\S*)$");
+
+	});
+
+	it("keeps the variant out of the built shape", async () => {
+
+		expect(Object.keys(iri({ variant: "absolute" })).sort()).toEqual(["datatype", "kind", "pattern"]);
+
+	});
+
+	it("sets the xsd:string datatype", async () => {
+
+		expect(iri().datatype).toBe(xsd.string);
+
+	});
+
+});
+
+describe("url", () => {
+
+	it("returns a shape equivalent to iri with hierarchical variant", async () => {
+
+		const shape = url();
+
+		expect(shape.kind).toBe("string");
+		expect(shape.pattern).toBe("^[a-zA-Z][a-zA-Z0-9+.-]*:\\/\\S*$");
+
+	});
+
+	it("forwards textual constraints to iri", async () => {
+
+		expect(url({ in: ["https://example.net/"] }).in).toEqual(["https://example.net/"]);
+
+	});
+
+	it("sets the xsd:string datatype", async () => {
+
+		expect(url().datatype).toBe(xsd.string);
+
+	});
+
+});
+
+describe("tag", () => {
+
+	const matches = (value: string) => new RegExp(tag().pattern ?? "").test(value);
+
+	it("returns a shape with a language tag pattern", async () => {
+
+		const shape = tag();
+
+		expect(shape.kind).toBe("string");
+		expect(shape.pattern).toBeDefined();
+
+	});
+
+	it.each([
+		["en"], // bare language
+		["deu"], // three-letter language
+		["zh-cmn"], // language with extlang
+		["zh-Hans"], // language with script
+		["fr-CA"], // language with region
+		["es-419"], // language with numeric region
+		["zh-Hans-CN"], // language with script and region
+		["de-CH-1901"], // language with region and variant
+		["de-DE-u-co-phonebk"], // language with extension
+		["en-US-x-private"], // language with private use
+		["x-private"] // standalone private use
+	])("accepts the well-formed tag %s", async value => {
+
+		expect(matches(value)).toBe(true);
+
+	});
+
+	it.each([
+		["EN"], // uppercase language
+		["fr-ca"], // lowercase region
+		["ZH-hans-cn"] // mixed case throughout
+	])("accepts %s case-insensitively", async value => {
+
+		expect(matches(value)).toBe(true);
+
+	});
+
+	it.each([
+		[""], // empty tag
+		["e"], // single-letter language
+		["toolongsubtag"], // over-long language
+		["en-"], // trailing separator
+		["en--US"], // empty subtag
+		["123"], // numeric language
+		["en US"], // embedded space
+		["*"] // language range wildcard
+	])("rejects the malformed tag %s", async value => {
+
+		expect(matches(value)).toBe(false);
+
+	});
+
+	it.each([
+		["еn"], // Cyrillic 'е' look-alike
+		["ｅｎ"], // fullwidth letters
+		["én"], // precomposed accented letter
+		["eń"], // combining acute accent
+		["𝐞𝐧"], // astral mathematical letters
+		["١٢٣"], // Arabic-Indic digits
+		["ｚｈ-Hans"], // fullwidth language subtag
+		["zh-Ｈans"] // fullwidth script subtag
+	])("rejects the non-ASCII tag %s", async value => {
+
+		expect(matches(value)).toBe(false);
+
+	});
+
+	it("rejects a tag spanning multiple lines", async () => {
+
+		expect(matches("en\nit")).toBe(false);
+
+	});
+
+	it("agrees with the core language tag guard", async () => {
+
+		const values = [
+			"en", "fr-CA", "zh-Hans-CN", "x-private", "", "e", "en--US", "*", "еn", "én", "𝐞𝐧", "en\nit"
+		];
+
+		expect(values.map(matches)).toEqual(values.map(isTag));
+
+	});
+
+	it("forwards textual constraints", async () => {
+
+		expect(tag({ in: ["en", "it"] }).in).toEqual(["en", "it"]);
+
+	});
+
+	it("sets the xsd:string datatype", async () => {
+
+		expect(tag().datatype).toBe(xsd.string);
+
+	});
+
+});
+
+
+describe.each<{
+	label: string,
+	factory: (constraints?: StringValueConstraints) => StringShape,
+	datatype: StringShape["datatype"],
+	accepted: readonly string[],
+	rejected: readonly string[]
+}>([
+
+	{
+		label: "year",
+		factory: year,
+		datatype: xsd.gYear,
+		accepted: [
+			"2026", // bare year
+			"0001", // leading zeroes
+			"2026Z", // UTC designator
+			"2026+01:00", // eastern offset
+			"2026-05:00", // western offset
+			"2026+14:00" // maximum offset
+		],
+		rejected: [
+			"202", // too few digits
+			"20260", // too many digits
+			"2026+15:00", // offset beyond the maximum
+			"2026+14:30", // maximum offset with non-zero minutes
+			"2026+99:99", // nonsensical offset
+			"2026-1:00", // unpadded offset hour
+			"2026z" // lowercase UTC designator
+		]
+	},
+
+	{
+		label: "date",
+		factory: date,
+		datatype: xsd.date,
+		accepted: [
+			"2026-01-01", // first day of the year
+			"2026-12-31", // last day of the year
+			"2026-06-15Z", // UTC designator
+			"2026-06-15-05:00", // western offset
+			"2026-06-15+14:00" // maximum offset
+		],
+		rejected: [
+			"2026-00-15", // month below the range
+			"2026-13-15", // month above the range
+			"2026-06-00", // day below the range
+			"2026-06-32", // day above the range
+			"2026-6-15", // unpadded month
+			"2026-06-5", // unpadded day
+			"20260615", // missing separators
+			"2026-06-15+15:00" // offset beyond the maximum
+		]
+	},
+
+	{
+		label: "time",
+		factory: time,
+		datatype: xsd.time,
+		accepted: [
+			"00:00:00", // start of day
+			"23:59:59", // last second of day
+			"24:00:00", // end of day
+			"24:00:00.0", // end of day with zero fraction
+			"12:30:45.123", // fractional seconds
+			"12:30:45Z", // UTC designator
+			"12:30:45-05:30", // western offset
+			"12:30:45+14:00" // maximum offset
+		],
+		rejected: [
+			"25:00:00", // hour above the range
+			"12:60:00", // minute above the range
+			"12:30:60", // second above the range
+			"99:99:99", // nonsensical fields
+			"24:00:01", // second past the end of day
+			"24:30:00", // minute past the end of day
+			"24:00:00.123", // end of day with non-zero fraction
+			"1:30:45", // unpadded hour
+			"12:30", // missing seconds
+			"12:30:45.", // empty fraction
+			"12:30:45+15:00" // offset beyond the maximum
+		]
+	},
+
+	{
+		label: "instant",
+		factory: instant,
+		datatype: xsd.dateTime,
+		accepted: [
+			"2026-06-15T12:30:45", // bare instant
+			"2026-06-15T24:00:00", // end of day
+			"2026-06-15T12:30:45.123Z", // fractional seconds in UTC
+			"2026-06-15T12:30:45+02:00" // eastern offset
+		],
+		rejected: [
+			"2026-13-15T12:30:45", // month above the range
+			"2026-06-32T12:30:45", // day above the range
+			"2026-06-15T25:00:00", // hour above the range
+			"2026-06-15T12:60:45", // minute above the range
+			"2026-06-15 12:30:45", // space in place of the date/time separator
+			"2026-06-15", // missing time of day
+			"2026-06-15T12:30:45+15:00" // offset beyond the maximum
+		]
+	},
+
+	{
+		label: "timestamp",
+		factory: timestamp,
+		datatype: xsd.dateTime,
+		accepted: [
+			"2026-06-15T00:00:00.000Z", // start of day
+			"2026-06-15T23:59:59.999Z", // last millisecond of day
+			"2026-06-15T12:30:45.123Z" // arbitrary instant
+		],
+		rejected: [
+			"2026-06-15T24:00:00.000Z", // end of day
+			"2026-06-15T25:00:00.000Z", // hour above the range
+			"2026-06-15T12:30:60.000Z", // second above the range
+			"2026-06-15T12:30:45Z", // missing fraction
+			"2026-06-15T12:30:45.12Z", // sub-millisecond precision
+			"2026-06-15T12:30:45.123+00:00" // zero offset in place of the UTC designator
+		]
+	},
+
+	{
+		label: "duration",
+		factory: duration,
+		datatype: xsd.duration,
+		accepted: [
+			"P1Y", // single date component
+			"P1Y2M3DT4H5M6S", // every component
+			"PT1S", // single time component
+			"PT0.5S", // fractional seconds
+			"-P1D" // negative duration
+		],
+		rejected: [
+			"P", // no components
+			"PT", // designator with no time components
+			"-P", // negative duration with no components
+			"1Y", // missing designator
+			"P1S", // time component outside the time part
+			"PT1Y", // date component inside the time part
+			"P1D2Y", // components out of order
+			"P1.5D" // fractional date component
+		]
+	},
+
+	{
+		label: "hex",
+		factory: hex,
+		datatype: xsd.hexBinary,
+		accepted: [
+			"", // no bytes
+			"00", // single byte
+			"48656C6C6F" // several bytes with letter digits
+		],
+		rejected: [
+			"0", // odd digit count
+			"48656c6c6f", // lower case
+			"48 65", // embedded space
+			"0x48", // prefix
+			"4G" // character outside the alphabet
+		]
+	},
+
+	{
+		label: "base64",
+		factory: base64,
+		datatype: xsd.base64Binary,
+		accepted: [
+			"", // no bytes
+			"SGVsbG8h", // no padding needed
+			"SGVsbG8=", // one padding character
+			"SGVsbA==", // two padding characters
+			"+/+/" // the two non-alphanumeric symbols of the standard alphabet
+		],
+		rejected: [
+			"SGVsbG8", // missing padding
+			"SGVsbG8==", // excess padding
+			"SGVs=G8h", // padding inside the value
+			"SGVs bG8h", // embedded space
+			"SGVsbG8h\n", // trailing line break
+			"-_-_", // URL-safe alphabet
+			"SGVsbG8!" // character outside either alphabet
+		]
+	}
+
+])("$label", ({ factory, datatype, accepted, rejected }) => {
+
+	const matches = (value: string) => new RegExp(factory().pattern ?? "").test(value);
+
+	it("returns a shape with kind 'string'", async () => {
+
+		expect(factory().kind).toBe("string");
+
+	});
+
+	it("sets the matching xsd datatype", async () => {
+
+		expect(factory().datatype).toBe(datatype);
+
+	});
+
+	it.each(accepted)("accepts %s", async value => {
+
+		expect(matches(value)).toBe(true);
+
+	});
+
+	it.each(rejected)("rejects %s", async value => {
+
+		expect(matches(value)).toBe(false);
+
+	});
+
+	it("forwards textual constraints", async () => {
+
+		expect(factory({ in: [accepted[0]] }).in).toEqual([accepted[0]]);
+
+	});
+
+	it("rejects contradictory constraints", async () => {
+
+		expect(() => factory({ in: [accepted[0]], hasValue: [accepted[1]] })).toThrow(TraceError);
+
+	});
+
+});
+
+describe("date", () => {
+
+	it("admits a day the calendar does not carry", async () => {
+
+		expect(new RegExp(date().pattern ?? "").test("2026-02-31")).toBe(true);
+
+	});
+
+});
+
+describe("base64", () => {
+
+	it("accepts what the core encoder produces", async () => {
+
+		const pattern = new RegExp(base64().pattern ?? "");
+		const encoded = ["", "f", "fo", "foo", "foob", "fooba", "foobar"].map(plain => encodeBase64(plain));
+
+		expect(encoded.filter(value => !pattern.test(value))).toEqual([]);
 
 	});
 

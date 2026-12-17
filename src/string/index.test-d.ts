@@ -132,6 +132,54 @@ describe("string", () => {
 
 	});
 
+	test("enumerated year → admitted values", async () => {
+
+		const shape = year({ in: ["2026", "2027"] });
+
+		expectTypeOf<State<typeof shape>>().toEqualTypeOf<"2026" | "2027">();
+
+	});
+
+	test("enumerated date → admitted values", async () => {
+
+		const shape = date({ in: ["2026-01-01", "2026-12-31"] });
+
+		expectTypeOf<State<typeof shape>>().toEqualTypeOf<"2026-01-01" | "2026-12-31">();
+
+	});
+
+	test("enumerated time → admitted values", async () => {
+
+		const shape = time({ in: ["09:00:00", "17:00:00"] });
+
+		expectTypeOf<State<typeof shape>>().toEqualTypeOf<"09:00:00" | "17:00:00">();
+
+	});
+
+	test("enumerated instant → admitted values", async () => {
+
+		const shape = instant({ in: ["2026-01-01T09:00:00Z", "2026-01-01T17:00:00Z"] });
+
+		expectTypeOf<State<typeof shape>>().toEqualTypeOf<"2026-01-01T09:00:00Z" | "2026-01-01T17:00:00Z">();
+
+	});
+
+	test("enumerated timestamp → admitted values", async () => {
+
+		const shape = timestamp({ in: ["2026-01-01T09:00:00.000Z", "2026-01-01T17:00:00.000Z"] });
+
+		expectTypeOf<State<typeof shape>>().toEqualTypeOf<"2026-01-01T09:00:00.000Z" | "2026-01-01T17:00:00.000Z">();
+
+	});
+
+	test("enumerated duration → admitted values", async () => {
+
+		const shape = duration({ in: ["PT1H", "PT8H"] });
+
+		expectTypeOf<State<typeof shape>>().toEqualTypeOf<"PT1H" | "PT8H">();
+
+	});
+
 	test("hex → StringShape", async () => {
 
 		expectTypeOf(hex()).toEqualTypeOf<StringShape>();
