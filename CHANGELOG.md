@@ -26,6 +26,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking**: Upgrade `@grafctory/core` to `^0.16.0` and `@grafctory/qest` to `^0.17.0`; projects using Core or Qest
+  alongside this package raise their own dependencies to match, so that every package shares a single copy of each
 - **Breaking**: Make `ReferenceShape.target` optional, so code reading it off a shape must handle a link stating no
   target; read the resource shape behind a link through `getShapeTarget()`, which returns `undefined` for such a link
 - **Breaking**: Replace the `model` option of `validate()` with `scope`, naming what a value is validated as; migrate

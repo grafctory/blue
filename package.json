@@ -81,8 +81,8 @@
     "proof": "ush up npx typedoc --watch + ush ws --open docs"
   },
   "dependencies": {
-    "@grafctory/core": "^0.15.0",
-    "@grafctory/qest": "^0.16.0",
+    "@grafctory/core": "^0.16.0",
+    "@grafctory/qest": "^0.17.0",
     "json-schema-typed": "^9.0.0"
   },
   "devDependencies": {
