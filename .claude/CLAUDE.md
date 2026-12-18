@@ -18,6 +18,8 @@ description: Development guidelines and conventions for the @grafctory/blue pack
 
 - [@grafctory/core](https://github.com/grafctory/core) - Core utilities and shared types
 - [@grafctory/qest](https://github.com/grafctory/qest) - Linked data models and query languages
+- [json-schema-typed](https://github.com/RemyRylan/json-schema-typed) - JSON Schema type definitions the shape
+  conversions are typed against
 
 # NPM Scripts
 
