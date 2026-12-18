@@ -4,7 +4,9 @@
     "./typedoc.mjs"
   ],
   "excludeInternal": true,
+  "hostedBaseUrl": "https://grafctory.github.io/blue/",
   "includeVersion": true,
+  "excludeExternals": true,
   "sortEntryPoints": false,
   "sort": [
     "source-order"
@@ -17,48 +19,48 @@
     "*"
   ],
   "useFirstParagraphOfCommentAsSummary": true,
-  "favicon": "https://www.metreeca.com/200.svg",
-  "sourceLinkExternal": true,
-  "markdownLinkExternal": true,
   "externalSymbolLinkMappings": {
     "global": {
       "RangeError": "https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/RangeError",
       "TypeError": "https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/TypeError"
     },
     "typescript": {
-      "RegExp": "https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/RegExp",
       "NoInfer": "https://www.typescriptlang.org/docs/handbook/utility-types.html#noinfertype",
+      "NumberConstructor.MAX_SAFE_INTEGER": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER",
       "NumberConstructor.MIN_SAFE_INTEGER": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MIN_SAFE_INTEGER",
-      "NumberConstructor.MAX_SAFE_INTEGER": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER"
+      "RegExp": "https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/RegExp"
     },
     "@grafctory/core": {
-      "Trace": "https://grafctory.github.io/core/types/trace.Trace.html",
-      "Issue": "https://grafctory.github.io/core/types/trace.Issue.html",
-      "Validator": "https://grafctory.github.io/core/types/trace.Validator.html",
-      "TraceError": "https://grafctory.github.io/core/classes/trace.TraceError.html",
-      "Relay": "https://grafctory.github.io/core/interfaces/relay.Relay.html",
-      "Identifier": "https://grafctory.github.io/core/types/index.Identifier.html",
-      "Lazy": "https://grafctory.github.io/core/types/index.Lazy.html",
-      "Eager": "https://grafctory.github.io/core/types/index.Eager.html",
-      "Optional": "https://grafctory.github.io/core/types/index.Optional.html",
       "base": "https://grafctory.github.io/core/variables/resource.base.html",
+      "Eager": "https://grafctory.github.io/core/types/index.Eager.html",
+      "Identifier": "https://grafctory.github.io/core/types/index.Identifier.html",
+      "Issue": "https://grafctory.github.io/core/types/trace.Issue.html",
+      "Lazy": "https://grafctory.github.io/core/types/index.Lazy.html",
       "Namespace": "https://grafctory.github.io/core/types/resource.Namespace.html",
-      "Variant": "https://grafctory.github.io/core/types/resource.Variant.html",
-      "TagRange": "https://grafctory.github.io/core/types/language.TagRange.html"
+      "Optional": "https://grafctory.github.io/core/types/index.Optional.html",
+      "Relay": "https://grafctory.github.io/core/interfaces/relay.Relay.html",
+      "Some": "https://grafctory.github.io/core/types/arrays.Some.html",
+      "TagRange": "https://grafctory.github.io/core/types/language.TagRange.html",
+      "Trace": "https://grafctory.github.io/core/types/trace.Trace.html",
+      "TraceError": "https://grafctory.github.io/core/classes/trace.TraceError.html",
+      "Validator": "https://grafctory.github.io/core/types/trace.Validator.html",
+      "Variant": "https://grafctory.github.io/core/types/resource.Variant.html"
     },
     "@grafctory/qest": {
-      "Resource": "https://grafctory.github.io/qest/types/state.Resource.html",
-      "Reference": "https://grafctory.github.io/qest/types/state.Reference.html",
-      "Value": "https://grafctory.github.io/qest/types/state.Value.html",
-      "Values": "https://grafctory.github.io/qest/types/state.Values.html",
       "Dictionary": "https://grafctory.github.io/qest/types/state.Dictionary.html",
       "Patch": "https://grafctory.github.io/qest/types/state.Patch.html",
-      "isVacuous": "https://grafctory.github.io/qest/functions/state.isVacuous.html",
-      "Template": "https://grafctory.github.io/qest/types/model.Template.html",
+      "Probe": "https://grafctory.github.io/qest/types/model.Probe.html",
       "Projection": "https://grafctory.github.io/qest/types/model.Projection.html",
-      "Probe": "https://grafctory.github.io/qest/types/model.Probe.html"
+      "Reference": "https://grafctory.github.io/qest/types/state.Reference.html",
+      "Resource": "https://grafctory.github.io/qest/types/state.Resource.html",
+      "Template": "https://grafctory.github.io/qest/types/model.Template.html",
+      "Value": "https://grafctory.github.io/qest/types/state.Value.html",
+      "Values": "https://grafctory.github.io/qest/types/state.Values.html"
     }
   },
+  "favicon": "https://www.metreeca.com/200.svg",
+  "sourceLinkExternal": true,
+  "markdownLinkExternal": true,
   "navigationLinks": {
     "GitHub": "https://github.com/grafctory/blue"
   },
